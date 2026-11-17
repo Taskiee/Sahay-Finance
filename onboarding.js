@@ -19,12 +19,15 @@ const demo = '<p class="demo muted">Frontend demo. Use a fictional email and pas
 const protectedRoutes = new Set(["organisation", "entity", "choose", "lookup", "home", "import"]);
 
 function renderAccess() {
+  if (liveAuth.hosted && !liveAuth.ready) return;
   clearInterval(timer);
   const route = location.hash.slice(1) || "signin";
   if (protectedRoutes.has(route) && !account) {
     location.replace("#signin");
     return;
   }
+  if (route !== "lookup" && protectedRoutes.has(route) && liveAuth.lookupFailed) { go("lookup"); return; }
+  if (liveAuth.client && route === "reset" && !liveAuth.recovering) { go("forgot"); return; }
   app.classList.toggle("home", route === "home" || route === "import");
   let title, body, handle;
   switch (route) {
@@ -35,8 +38,27 @@ function renderAccess() {
       body = form((reset ? "" : emailField()) + password("Password", "password", true)
         + '<small>At least 12 characters</small>' + password("Confirm password", "confirmation", true)
         + submit(reset ? "Set new password" : "Create account")) + link("signin", "Back to sign in");
-      handle = data => {
+      handle = async data => {
         if (data.password !== data.confirmation) return { field: "confirmation", message: "Passwords must match." };
+        if (liveAuth.client) {
+          const auth = liveAuth.client.auth;
+          if (reset) {
+            if (!liveAuth.recovering) throw new Error("Request a new password reset link.");
+            const { error } = await auth.updateUser({ password: data.password });
+            if (error) throw error;
+            const result = await auth.signOut({ scope: "global" });
+            if (result.error) throw result.error;
+            liveAuth.recovering = false;
+            go("signin");
+          } else {
+            email = data.email.trim();
+            const { error } = await auth.signUp({ email, password: data.password, options: { emailRedirectTo: location.origin + "/" } });
+            if (error && !["user_already_exists", "email_exists"].includes(error.code)) throw error;
+            mailFlow = "verify";
+            go("email");
+          }
+          return;
+        }
         if (reset) { account = ""; go("signin"); }
         else { email = data.email; mailFlow = "verify"; go("email"); }
       };
@@ -46,16 +68,16 @@ function renderAccess() {
     case "magic":
       title = route === "forgot" ? "Forgot password?" : "Get a magic link";
       body = form(emailField() + submit("Send link")) + link("signin", "Back to sign in");
-      handle = data => { email = data.email; mailFlow = route; go("email"); };
+      handle = async data => { email = data.email; mailFlow = route; if (liveAuth.client) await liveAuth.send(route); go("email"); };
       break;
     case "email":
       title = "Check your email";
       body = '<p>If a link can be sent to this address, it will arrive shortly.</p>'
         + form(emailField() + submit(mailFlow === "verify" ? "Resend verification link" : "Send a new link"))
         + '<p role="status" id="cooldown"></p>'
-        + `<p>Demo link states · ${link("link-valid", "Valid link")} · ${link("link-expired", "Expired link")} · ${link("link-used", "Already-used link")}</p>`
+        + (liveAuth.client ? "" : `<p>Demo link states · ${link("link-valid", "Valid link")} · ${link("link-expired", "Expired link")} · ${link("link-used", "Already-used link")}</p>`)
         + link("signin", "Back to sign in");
-      handle = data => { email = data.email; cooldown = Date.now() + 15000; renderAccess(); };
+      handle = async data => { email = data.email; if (liveAuth.client) await liveAuth.send(mailFlow); cooldown = Date.now() + 15000; renderAccess(); };
       break;
     case "link-valid":
       title = mailFlow === "verify" ? "Email verified" : "Link ready";
@@ -90,21 +112,32 @@ function renderAccess() {
         <label>Financial year start<select name="year">${["1 April", "1 January", "1 July", "1 October"].map(value => `<option ${setup.year === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>
         <label>Timezone<input value="Asia/Kolkata" readonly></label><label>Base currency<input value="INR (₹)" readonly></label>
         <div class="actions"><a href="#organisation">Back</a>${submit("Create organisation and business")}</div>`);
-      handle = data => {
+      handle = async data => {
         Object.assign(setup, data, { entity: data.entity.trim(), gstin: data.gstin.trim().toUpperCase() });
         if (!setup.entity) return { field: "entity", message: "Enter a business entity name." };
         if (setup.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(setup.gstin)) return { field: "gstin", message: "Enter a valid 15-character GSTIN format." };
+        if (liveAuth.client) {
+          const { error } = await liveAuth.client.rpc("sahay_initial_setup", {
+            p_organisation: setup.organisation, p_entity: setup.entity, p_gstin: setup.gstin,
+            p_industry: setup.industry, p_year: setup.year,
+          });
+          if (error) throw error;
+          await liveAuth.lookup();
+          return;
+        }
         workspaceName = setup.entity;
         go("home");
       };
       break;
     case "choose":
       title = "Choose workspace";
-      body = `<p><a href="vyapar-workflows.html">Reference Retail Shop</a></p><p><a href="vyapar-workflows.html#scenario-analysis">Sample planning workspace</a></p>`;
+      body = liveAuth.client ? liveAuth.workspaces.map((row, index) => `<p><button type="button" data-workspace="${index}">${html(row.name)} · ${html(row.organisation)}</button></p>`).join("")
+        : `<p><a href="vyapar-workflows.html">Reference Retail Shop</a></p><p><a href="vyapar-workflows.html#scenario-analysis">Sample planning workspace</a></p>`;
       break;
     case "lookup":
       title = "Workspace unavailable";
-      body = '<p>The workspace lookup could not finish.</p>' + link("choose", "Try again");
+      body = '<p>The workspace lookup could not finish.</p>' + (liveAuth.client ? form(submit("Try again")) : link("choose", "Try again"));
+      if (liveAuth.client) handle = () => liveAuth.lookup();
       break;
     case "home":
     case "import":
@@ -114,6 +147,16 @@ function renderAccess() {
         <section>${route === "home" ? `<h2>Home</h2><p>${html(workspaceName)} is ready to use.</p><p>No financial records yet.</p>${link("import", "Import data")}` : '<h2>Import data</h2><p>Data import is a preview in this onboarding demo.</p>'}</section></div>`;
       break;
     case "signout":
+      if (liveAuth.client) {
+        title = "Sign out";
+        body = form(submit("Sign out"));
+        handle = async () => {
+          const { error } = await liveAuth.client.auth.signOut({ scope: "local" });
+          if (error) throw error;
+          go("signin");
+        };
+        break;
+      }
       account = "";
       workspaceName = "";
       for (const key of Object.keys(setup)) delete setup[key];
@@ -129,8 +172,17 @@ function renderAccess() {
         <option value="returning">Verified · one workspace</option><option value="multiple">Verified · multiple workspaces</option>
         <option value="unverified">Unverified email</option><option value="invalid">Invalid credentials</option>
         <option value="unavailable">Service unavailable</option><option value="lookup">Workspace lookup fails</option></select></label></details>`;
-      handle = data => {
+      if (liveAuth.client) body = body.split("<details>")[0];
+      handle = async data => {
         email = data.email;
+        if (liveAuth.client) {
+          const { data: result, error } = await liveAuth.client.auth.signInWithPassword({ email, password: data.password });
+          if (error?.code === "email_not_confirmed") { mailFlow = "verify"; go("email"); return; }
+          if (error?.code === "invalid_credentials") return { message: "Invalid email or password" };
+          if (error) throw error;
+          await liveAuth.enter(result.user);
+          return;
+        }
         const outcome = document.querySelector("#outcome").value;
         if (outcome === "invalid") return { message: "Invalid email or password" };
         if (outcome === "unavailable") return { message: "Sign-in is unavailable. Try again." };
@@ -142,7 +194,11 @@ function renderAccess() {
       };
   }
   document.title = "Sahay Finance | " + (route === "home" || route === "import" ? workspaceName : title);
-  app.innerHTML = `<h1>${title}</h1>${body}${demo}`;
+  app.innerHTML = `<h1>${title}</h1>${body}${liveAuth.client ? "" : demo}`;
+  for (const button of app.querySelectorAll("[data-workspace]")) button.addEventListener("click", () => {
+    liveAuth.select(liveAuth.workspaces[Number(button.dataset.workspace)]);
+    go("home");
+  });
   const current = app.querySelector("form");
   if (route === "entity") current.addEventListener("input", () => Object.assign(setup, Object.fromEntries(new FormData(current))));
   const toggle = app.querySelector("#password-toggle");
@@ -173,7 +229,12 @@ function renderAccess() {
     button.textContent = route === "entity" ? "Creating organisation and business…" : route === "signin" ? "Signing in…" : "Submitting…";
     await new Promise(resolve => setTimeout(resolve, 200));
     if (!current.isConnected) return;
-    const error = handle(Object.fromEntries(new FormData(current)));
+    let error;
+    try { error = await handle(Object.fromEntries(new FormData(current))); }
+    catch (failure) {
+      error = { message: failure.status === 429 ? "Too many requests. Wait a moment and try again."
+        : "The request could not be completed. Check your details and try again." };
+    }
     current.querySelector("[role=alert]").textContent = error?.message || "";
     if (error?.field) {
       const input = current.elements.namedItem(error.field);
@@ -187,4 +248,9 @@ function renderAccess() {
   });
 }
 window.addEventListener("hashchange", renderAccess);
-renderAccess();
+if (liveAuth.hosted) {
+  app.textContent = "Loading sign-in…";
+  liveAuth.connect().catch(() => {
+    app.textContent = "Sign-in is unavailable. Check the Vercel authentication configuration and reload to retry.";
+  });
+} else renderAccess();
