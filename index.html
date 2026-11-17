@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sahay Finance | Account access</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;color:#161a30;background:#f6f8fb}
+.layout{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}.brand{background:#161a30;color:white;padding:clamp(28px,7vw,100px);display:grid;align-content:center}
+.brand strong{font-size:24px}.brand h2{font-size:clamp(30px,4vw,54px);line-height:1.1;margin-bottom:0}.brand p{color:#d8e0f1}
+main{width:min(100%,540px);margin:auto;padding:32px}h1{margin-bottom:8px}p{line-height:1.5}
+form,label{display:grid;gap:9px}form{gap:15px}input,select,button{font:inherit;padding:11px;border:1px solid #aeb9cd;border-radius:5px;background:white;color:inherit;width:100%}
+button{cursor:pointer}.primary{background:#aa1648;color:white;border-color:#aa1648}.actions{display:flex;gap:8px}.actions>*{flex:1}
+a{color:#254ca0}.muted{color:#526079}.error{color:#a11939}.demo{margin-top:24px;border-top:1px solid #d0d8e5;padding-top:12px}
+#app.home{width:min(100%,780px)}.workspace{display:grid;grid-template-columns:190px 1fr;gap:20px}.workspace nav,.workspace section{background:white;padding:20px}.workspace nav a{display:block;margin:10px 0}
+@media(max-width:720px){.layout{grid-template-columns:1fr}.brand{padding:20px}.brand h2,.brand p{display:none}.workspace{grid-template-columns:1fr}}
+</style><script src="onboarding.js" defer></script></head>
+<body><div class="layout"><header class="brand"><strong>Sahay Finance</strong><h2>Smarter financial insights for your business</h2><p>See your cash position, forecast 13 weeks ahead, and identify risks.</p></header><main id="app"></main></div></body></html>

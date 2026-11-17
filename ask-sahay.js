@@ -1,0 +1,249 @@
+const sahayQuestions = {
+  home: ["What needs my attention this week?"],
+  "scenario-analysis": ["Why am I projected to run short?", "What is my projected closing cash?"],
+  "collections-payments": ["Which customers should I follow up with first?", "Which bills are due this week?"],
+  "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
+  profitability: ["Which product contributes the most gross profit?"],
+};
+const sahayChat = { route: "home", turns: [], opener: null, draft: "", files: [], error: "", pending: false, listening: false };
+const sahayExtensions = /\.(pdf|png|jpe?g|xlsx?|docx?)$/i;
+let sahayRecognition;
+const sahayPanel = document.querySelector("#sahay-chat");
+const sahayButton = document.querySelector("#ask-sahay");
+
+function sahayAnswer(question) {
+  const query = question.toLowerCase();
+  const link = (label, route) => ({ label, route });
+  if (/reorder|stock purchase/.test(query) && !/shortfall|short\b/.test(query)) {
+    const item = reorderItems[0];
+    const cost = item.reorder * item.cents;
+    const events = [...forecastEvents, ...confirmedForecastReceipts.values()];
+    const proposed = calculateForecast([...events, { date: "2026-11-20", cents: -cost }]);
+    return {
+      text: `Buying ${item.reorder} units of ${item.name} costs ${forecastMoney(cost)}. Adding that payment on 20 November to the base plan changes the projected closing balance from ${forecastMoney(calculateForecast(events).closing)} to ${forecastMoney(proposed.closing)}.`,
+      links: [link("Review reorder", "stock-reordering/review/" + item.id)],
+    };
+  }
+  if (/shortfall|short\b|closing cash|forecast|projected cash/.test(query)) {
+    const events = [...forecastEvents, ...confirmedForecastReceipts.values()];
+    const purchase = forecastView.panel === "compare" ? forecastView.preview : forecastView.applied;
+    const activeEvents = purchase ? scenarioEvents(events, purchase) : events;
+    const result = calculateForecast(activeEvents);
+    const plan = purchase ? "The comparison scenario" : "The base forecast";
+    const details = result.shortfall
+      ? activeEvents.filter(event => event.date === result.shortfall.date)
+        .map(event => event.name + " (" + forecastMoney(event.cents) + ")").join(", ")
+      : "";
+    return {
+      text: result.shortfall
+        ? `${plan} first falls below zero on ${forecastDate(result.shortfall.date)}, at ${forecastMoney(result.shortfall.balance)}. Activity that day includes ${details}. The projected closing balance is ${forecastMoney(result.closing)}.`
+        : `${plan} has no projected shortfall and closes at ${forecastMoney(result.closing)} on 30 November.`,
+      links: [link("See forecast receipts and payments", "scenario-analysis")],
+    };
+  }
+  if (/profit|margin/.test(query)) {
+    const item = profitItems.filter(row => row.cost !== null).sort((left, right) => (right.sales - right.cost) - (left.sales - left.cost))[0];
+    return {
+      text: `${item.name} leads the sample products with verified costs. Its ${forecastMoney(item.sales)} net sales less ${forecastMoney(item.cost)} in cost of goods sold gives ${forecastMoney(item.sales - item.cost)} gross profit.`,
+      links: [link("View product profit detail", "profitability/detail/" + item.id)],
+    };
+  }
+  if (/collect|customer|follow up|owe|due|bill|pay|attention/.test(query)) {
+    const payable = /\bbills?\b|\bpay\b|suppliers?/.test(query);
+    const homeOverview = /attention/.test(query);
+    const rows = payable ? payments : collections;
+    const overdue = rows.filter(row => collectionStatus(row) === "Overdue");
+    const upcoming = rows.filter(row => collectionStatus(row) === "Due in 7 days");
+    const total = list => forecastMoney(list.reduce((sum, row) => sum + row.cents, 0));
+    const description = row => row.party + " (" + forecastMoney(row.cents) + ")";
+    const summary = homeOverview
+      ? `${total(overdue)} is overdue to collect and ${total(payments.filter(row => collectionStatus(row) === "Overdue"))} is overdue to pay. Start with ${overdue.map(description).join(", ")}.`
+      : `${overdue.map(description).join(", ")} is overdue. ${total(upcoming)} is due ${payable ? "to pay" : "to collect"} in the next seven days.`;
+    return {
+      text: summary,
+      links: [{ label: "Open " + (payable ? "To Pay" : "To Collect"), route: "collections-payments", tab: payable ? "pay" : "collect" }],
+    };
+  }
+  return { text: "I can explain the sample forecast, customer collections, supplier bills, reorders, and product gross profit. Try one of the suggested questions.", links: [] };
+}
+
+function renderSahayChat() {
+  if (sahayPanel.hidden) return;
+  const questions = sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  sahayPanel.innerHTML = `<div class="title"><h2>Ask Sahay</h2><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
+    <p class="muted">Answers use the app’s sample dashboard figures.</p>
+    <div class="filters" aria-label="Suggested questions">${questions.map(question =>
+      `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
+    <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
+      `<article class="chat-turn"><p class="chat-message"><strong>You</strong> · ${escape(turn.question || "Attachments")}</p>
+      ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
+      ${turn.answer.links.map((link, linkIndex) => `<p><a href="#${link.route}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</article>`).join("")}</div>
+    <form id="sahay-chat-form">
+      <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
+      ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
+      <small>File analysis is unavailable. PDF, images, Excel and Word files can be queued in this chat.</small>` : ""}
+      <div class="chat-actions">
+        <input type="file" id="sahay-files" accept=".pdf,.png,.jpg,.jpeg,.xls,.xlsx,.doc,.docx" multiple hidden>
+        <button type="button" id="attach-sahay" aria-label="Attach files" ${sahayChat.pending ? "disabled" : ""}>+</button>
+        <span role="status">${sahayChat.pending ? "Sending…" : sahayChat.listening ? "Listening…" : ""}</span>
+        <button type="button" id="dictate-sahay" aria-label="${sahayChat.listening ? "Stop dictation" : "Start dictation"}" aria-pressed="${sahayChat.listening}" ${sahayChat.pending ? "disabled" : ""}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
+        </button>
+        <button type="button" class="primary" id="send-sahay" aria-label="Send message">↑</button>
+      </div>
+      <p class="chat-error" role="alert">${escape(sahayChat.error)}</p>
+    </form>`;
+  sahayPanel.querySelector("#close-sahay").addEventListener("click", closeSahayChat);
+  sahayPanel.querySelector("#sahay-chat-form").addEventListener("submit", event => {
+    event.preventDefault();
+  });
+  const draft = sahayPanel.querySelector('[name="question"]');
+  draft.value = sahayChat.draft;
+  draft.addEventListener("input", () => { sahayChat.draft = draft.value; updateSahaySend(); });
+  const picker = sahayPanel.querySelector("#sahay-files");
+  sahayPanel.querySelector("#attach-sahay").addEventListener("click", () => picker.click());
+  picker.addEventListener("change", () => {
+    if (sahayChat.pending) return;
+    const files = [...picker.files];
+    sahayChat.files.push(...files.filter(file => sahayExtensions.test(file.name)));
+    sahayChat.error = files.some(file => !sahayExtensions.test(file.name)) ? "Unsupported file type. Choose PDF, PNG, JPG, Excel or Word files." : "";
+    renderSahayChat();
+  });
+  for (const button of sahayPanel.querySelectorAll("[data-remove-file]")) button.addEventListener("click", () => {
+    sahayChat.files.splice(Number(button.dataset.removeFile), 1);
+    renderSahayChat();
+    focusSahayDraft();
+  });
+  sahayPanel.querySelector("#dictate-sahay").addEventListener("click", dictateSahay);
+  sahayPanel.querySelector("#send-sahay").addEventListener("click", sendSahayQuestion);
+  for (const button of sahayPanel.querySelectorAll("[data-sahay-question]")) button.addEventListener("click", () => addSahayDraft(button.dataset.sahayQuestion));
+  updateSahaySend();
+  for (const anchor of sahayPanel.querySelectorAll("[data-sahay-link]")) anchor.addEventListener("click", event => {
+    const { route, tab } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
+    if (tab) Object.assign(collectionView, { tab, filter: "All", search: "" });
+    if (location.hash === "#" + route) {
+      event.preventDefault();
+      render();
+      document.querySelector("#workspace h1")?.scrollIntoView({ block: "nearest" });
+    }
+  });
+  const log = sahayPanel.querySelector(".chat-log");
+  log.scrollTop = log.scrollHeight;
+}
+
+function updateSahaySend() {
+  sahayPanel.querySelector("#send-sahay").disabled = sahayChat.pending || sahayChat.listening || (!sahayChat.draft.trim() && !sahayChat.files.length);
+}
+
+function focusSahayDraft() {
+  if (!sahayPanel.hidden) sahayPanel.querySelector('[name="question"]').focus();
+}
+
+function addSahayDraft(text, separator = "\n") {
+  if (sahayChat.pending) return;
+  if (!sahayChat.draft.trim()) sahayChat.draft = text;
+  else sahayChat.draft += (separator === " " && /\s$/.test(sahayChat.draft) ? "" : separator) + text;
+  if (!sahayPanel.hidden) {
+    const input = sahayPanel.querySelector('[name="question"]');
+    input.value = sahayChat.draft;
+    input.setSelectionRange(input.value.length, input.value.length);
+    updateSahaySend();
+    focusSahayDraft();
+  }
+}
+
+async function requestSahayAnswer({ question, files }) {
+  // The sample answer engine has no document reader or upload endpoint.
+  const answer = question ? sahayAnswer(question) : { text: "What would you like to know about the attached file?", links: [] };
+  if (files.length) answer.text += " File analysis is unavailable here. Replies use only the sample dashboard figures.";
+  return answer;
+}
+
+async function sendSahayQuestion() {
+  const question = sahayChat.draft.trim();
+  const files = [...sahayChat.files];
+  if (sahayChat.pending || sahayChat.listening || (!question && !files.length)) return;
+  sahayChat.pending = true;
+  sahayChat.error = "";
+  renderSahayChat();
+  try {
+    const answer = await requestSahayAnswer({ question, files });
+    sahayChat.turns.push({ question, files: files.map(file => file.name), answer });
+    sahayChat.draft = "";
+    sahayChat.files = [];
+  } catch {
+    sahayChat.error = "Could not send the message. Try again.";
+  } finally {
+    sahayChat.pending = false;
+    renderSahayChat();
+    focusSahayDraft();
+  }
+}
+
+function dictateSahay() {
+  if (sahayRecognition) {
+    sahayRecognition.stop();
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    sahayChat.error = "Dictation is unavailable in this browser.";
+    renderSahayChat();
+    return;
+  }
+  const recognition = new Recognition();
+  sahayRecognition = recognition;
+  recognition.lang = "en-IN";
+  recognition.continuous = true;
+  recognition.onresult = event => {
+    for (let index = event.resultIndex; index < event.results.length; index++) {
+      const result = event.results[index];
+      const text = result[0].transcript.trim();
+      if (result.isFinal && text) addSahayDraft(text, " ");
+    }
+  };
+  function finish(error = "") {
+    if (sahayRecognition !== recognition) return;
+    sahayRecognition = null;
+    sahayChat.listening = false;
+    sahayChat.error = error;
+    renderSahayChat();
+  }
+  recognition.onend = () => finish();
+  recognition.onerror = event => finish(event.error === "not-allowed" || event.error === "service-not-allowed"
+    ? "Microphone access was denied." : "Dictation failed. Try again.");
+  try {
+    recognition.start();
+    sahayChat.listening = true;
+    sahayChat.error = "";
+    renderSahayChat();
+  } catch {
+    finish("Could not start dictation. Try again.");
+  }
+}
+
+function openSahayChat(question, opener = sahayButton) {
+  sahayChat.opener = opener;
+  sahayPanel.hidden = false;
+  sahayButton.setAttribute("aria-expanded", "true");
+  renderSahayChat();
+  if (question) addSahayDraft(question);
+  else focusSahayDraft();
+}
+
+function closeSahayChat() {
+  sahayPanel.hidden = true;
+  if (sahayRecognition) sahayRecognition.stop();
+  sahayButton.setAttribute("aria-expanded", "false");
+  (sahayChat.opener?.isConnected ? sahayChat.opener : sahayButton).focus();
+}
+
+function setSahayChatContext(route) {
+  sahayChat.route = route;
+  renderSahayChat();
+}
+
+sahayButton.addEventListener("click", () => sahayPanel.hidden ? openSahayChat() : closeSahayChat());
+sahayPanel.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeSahayChat();
+});
