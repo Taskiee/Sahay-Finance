@@ -1,3 +1,12 @@
+async function createSahayAuthClient() {
+  const response = await fetch("/api/auth-config");
+  if (!response.ok) throw new Error("Authentication configuration is unavailable.");
+  const { url, key } = await response.json();
+  if (!key) throw new Error("Set SUPABASE_PUBLISHABLE_KEY in Vercel and redeploy.");
+  const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.49.4");
+  return createClient(url, key);
+}
+
 const liveAuth = {
   client: null,
   workspaces: [],
@@ -8,13 +17,8 @@ const liveAuth = {
   hosted: location.protocol === "https:" || location.hostname === "localhost" && location.port === "3000",
 
   async connect() {
-    const response = await fetch("/api/auth-config");
-    if (!response.ok) throw new Error("Authentication configuration is unavailable.");
-    const { url, key } = await response.json();
-    if (!key) throw new Error("Set SUPABASE_PUBLISHABLE_KEY in Vercel and redeploy.");
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.49.4");
     const callback = new URLSearchParams(location.hash.slice(1));
-    this.client = createClient(url, key);
+    this.client = await createSahayAuthClient();
     let recovery = callback.get("type") === "recovery";
     this.client.auth.onAuthStateChange(event => {
       if (event === "PASSWORD_RECOVERY") recovery = true;

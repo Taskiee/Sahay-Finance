@@ -12,6 +12,19 @@ const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
 
 function sahayAnswer(question) {
+  if (typeof liveWorkspace !== "undefined" && liveWorkspace) {
+    if (!liveBooks) return { text: "Open Home to load this business’s posted balances.", links: [] };
+    const balances = liveBooks.balances;
+    if (/profit|margin/.test(question.toLowerCase())) return {
+      text: "Net profit on posted records is " + booksMoney(-Number(balances.sales || 0) - Number(balances.cogs || 0) - Number(balances.expense || 0)) + ".",
+      links: [{ label: "Open Profit & Loss", route: "reports/Profit%20And%20Loss" }],
+    };
+    if (/cash|owe|dues|balance/.test(question.toLowerCase())) return {
+      text: `Posted cash is ${booksMoney(balances.cash)}, bank is ${booksMoney(balances.bank)}, customer dues are ${booksMoney(balances.receivable)}, and supplier dues are ${booksMoney(-Number(balances.payable || 0))}.`,
+      links: [{ label: "Open Home", route: "home" }],
+    };
+    return { text: "I can explain posted cash, dues, and net profit for this business. Live forecasts and product analysis are still pending.", links: [] };
+  }
   const query = question.toLowerCase();
   const link = (label, route) => ({ label, route });
   if (/reorder|stock purchase/.test(query) && !/shortfall|short\b/.test(query)) {
@@ -69,9 +82,10 @@ function sahayAnswer(question) {
 
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
-  const questions = sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
+  const questions = live ? ["What are my cash and dues balances?", "What is my net profit?"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="title"><h2>Ask Sahay</h2><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <p class="muted">Answers use the app’s sample dashboard figures.</p>
+    <p class="muted">${live ? "Answers use this business’s posted records." : "Answers use the app’s sample dashboard figures."}</p>
     <div class="filters" aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>

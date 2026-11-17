@@ -5,9 +5,12 @@ const postingKinds = {
 };
 const booksMoney = paise => (Number(paise || 0) / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
 
-async function renderBooks(container, route, entity) {
+async function renderBooks(container, route, entity, config = {}) {
+  const hash = location.hash;
+  const { kinds = [], title = "Transactions", report, home } = config;
+  const kindsShown = kinds.length ? kinds : Object.keys(postingKinds);
   container.textContent = "Loading business records…";
-  const current = () => container.isConnected && location.hash === "#" + route && liveAuth.activeEntity?.id === entity.id;
+  const current = () => container.isConnected && location.hash === hash && liveAuth.activeEntity?.id === entity.id;
   async function rpc(name, params = {}) {
     const { data, error } = await liveAuth.client.rpc(name, { p_entity: entity.id, ...params });
     if (error) throw error;
@@ -21,6 +24,7 @@ async function renderBooks(container, route, entity) {
     return;
   }
   if (!current()) return;
+  if (config.onSnapshot) config.onSnapshot(snapshot);
   const { parties, items, postings, balances } = snapshot;
   const table = (headers, rows) => rows.length ? `<div class="books-scroll"><table><thead><tr>${headers.map(text => `<th scope="col">${text}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${html(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "<p>No records yet.</p>";
@@ -28,28 +32,70 @@ async function renderBooks(container, route, entity) {
     ["Cash", balances.cash], ["Bank", balances.bank], ["Receivables", balances.receivable],
     ["Payables", -Number(balances.payable || 0)], ["Inventory", balances.inventory],
   ];
+  const history = rows => table(["Reference", "Type", "Date", "Amount"], rows.map(row => [
+    row.id.slice(0, 8), postingKinds[row.kind], new Date(row.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }), booksMoney(row.amount),
+  ]));
+  if (route === "reports") {
+    const sales = -Number(balances.sales || 0);
+    const cost = Number(balances.cogs || 0);
+    const expenses = Number(balances.expense || 0);
+    const reportLinks = ["All Transactions", "Sale", "Purchase", "Day book", "Party Statement", "Profit And Loss"];
+    const rows = report === "Sale" ? postings.filter(row => ["sale","sale_return"].includes(row.kind))
+      : report === "Purchase" ? postings.filter(row => ["purchase","purchase_return"].includes(row.kind)) : postings;
+    const result = report === "Profit And Loss" ? table(["Measure", "Amount"], [
+      ["Net sales", sales], ["Cost of goods sold", cost], ["Gross profit", sales - cost],
+      ["Expenses", expenses], ["Net profit", sales - cost - expenses],
+    ].map(([label, amount]) => [label, booksMoney(amount)])) : report === "Party Statement"
+      ? table(["Party", "Type", "Outstanding"], partyRows()) : history(rows);
+    container.innerHTML = `<div class="report-layout"><nav class="catalogue" aria-label="Reports">${reportLinks.map(name =>
+      `<a href="${reportLink(name)}"${name === report ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+      <div class="panel"><h1>${html(report)}</h1><p>Posted records</p>${result}</div></div>`;
+    return;
+  }
   if (route === "home") {
-    container.innerHTML = '<h2>Home</h2><div class="live-figures">' + balanceRows.map(([label, amount]) =>
+    if (home) home(snapshot);
+    else container.innerHTML = '<h2>Home</h2><div class="live-figures">' + balanceRows.map(([label, amount]) =>
       `<div>${label}<strong>${booksMoney(amount)}</strong></div>`).join("") +
-      '</div><p><a href="#transactions">Open Transactions</a></p>';
+      '</div><p><a href="#transactions">Open Transactions</a></p>' +
+      (entity.name === "Sahay Sample Retail Shop" ? '<p class="muted">Fictional sample business for demonstration.</p>'
+        : '<p>Create a separate fictional shop with sample transactions for your presentation.</p><button type="button" id="sample-shop">Open sample business</button><p role="status"></p>');
+    const sample = container.querySelector("#sample-shop");
+    sample?.addEventListener("click", async () => {
+      if (sample.disabled) return;
+      sample.disabled = true;
+      const status = container.querySelector("[role=status]");
+      status.textContent = "Preparing sample business…";
+      try {
+        await rpc("sahay_create_sample");
+        if (config.onSampleReady) config.onSampleReady();
+        else await liveAuth.lookup();
+      } catch (error) {
+        status.textContent = error.code === "PGRST202" ? "Run Query 6 in Supabase to enable sample setup." : "Could not open the sample business. Try again.";
+      } finally {
+        sample.disabled = false;
+      }
+    });
     return;
   }
   const master = route === "parties" || route === "items";
   const isParty = route === "parties";
+  function partyRows() {
+    return parties.map(row => {
+      const own = postings.filter(post => post.party_id === row.id);
+      const due = own.reduce((sum, post) => sum + (["sale", "purchase"].includes(post.kind) ? post.amount : -post.amount), 0);
+      return [row.name, row.kind, booksMoney(due)];
+    });
+  }
   const options = (rows, label = row => row.name) => rows.map(row => `<option value="${row.id}">${html(label(row))}</option>`).join("");
   if (master) {
     container.innerHTML = `<h2>${isParty ? "Parties" : "Items"}</h2><form id="books-form">
       <label>Name<input name="name" maxlength="120" required></label>
       ${isParty ? '<label>Type<select name="kind"><option value="customer">Customer</option><option value="supplier">Supplier</option></select></label>' : ""}
       <button class="primary">Add ${isParty ? "party" : "item"}</button><p class="error" role="alert"></p></form>`
-      + (isParty ? table(["Party", "Type", "Outstanding"], parties.map(row => {
-        const own = postings.filter(post => post.party_id === row.id);
-        const due = own.reduce((sum, post) => sum + (["sale", "purchase"].includes(post.kind) ? post.amount : -post.amount), 0);
-        return [row.name, row.kind, booksMoney(due)];
-      })) : table(["Item", "Units", "Stock cost"], items.map(row => [row.name, row.units, booksMoney(row.value_paise)])));
+      + (isParty ? table(["Party", "Type", "Outstanding"], partyRows()) : table(["Item", "Units", "Stock cost"], items.map(row => [row.name, row.units, booksMoney(row.value_paise)])));
   } else {
-    container.innerHTML = `<h2>Transactions</h2><form id="books-form">
-      <label>Type<select name="kind">${Object.entries(postingKinds).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+    container.innerHTML = `<h2>${title}</h2>${["cash", "banks"].includes(route) ? `<p>Balance · ${booksMoney(balances[route === "cash" ? "cash" : "bank"])}</p>` : ""}<form id="books-form">
+      <label>Type<select name="kind">${kindsShown.map(key => `<option value="${key}">${postingKinds[key]}</option>`).join("")}</select></label>
       <div data-field="party_id"><label>Party<select name="party_id"><option value="">Choose party</option></select></label></div>
       <div data-field="item_id"><label>Item<select name="item_id"><option value="">Choose item</option>${options(items)}</select></label></div>
       <div data-field="source_id"><label>Source document<select name="source_id"><option value="">Choose document</option></select></label></div>
@@ -57,9 +103,7 @@ async function renderBooks(container, route, entity) {
       <div data-field="account"><label><span id="account-label">Account</span><select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label></div>
       <label>Total amount (INR)<input name="amount" required type="number" min="0.01" max="10000000000" step="0.01"></label>
       <button class="primary">Post transaction</button><p class="error" role="alert"></p></form>` +
-      table(["Reference", "Type", "Date", "Amount"], postings.map(row => [
-        row.id.slice(0, 8), postingKinds[row.kind], new Date(row.created_at).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}), booksMoney(row.amount),
-      ]));
+      history(postings.filter(row => kindsShown.includes(row.kind)));
   }
   const form = container.querySelector("#books-form");
   let request = null;
@@ -100,7 +144,7 @@ async function renderBooks(container, route, entity) {
         if (request?.signature !== signature) request = { signature, id: crypto.randomUUID() };
         await rpc("sahay_post", { p_request: request.id, p_data: payload });
       }
-      if (current()) await renderBooks(container, route, entity);
+      if (current()) await renderBooks(container, route, entity, config);
     } catch (error) {
       status.textContent = error.message || "Could not save. Try again.";
     } finally { button.disabled = false; }

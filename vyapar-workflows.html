@@ -165,13 +165,15 @@
   <script src="scenario-analysis.js" defer></script>
   <script src="dashboards.js" defer></script>
   <script src="ask-sahay.js" defer></script>
+  <script src="live-auth.js" defer></script>
+  <script src="accounting.js" defer></script>
   <script src="vyapar-workflows.js" defer></script>
 </head>
 <body>
   <div class="app">
     <aside><strong>Sahay Finance</strong><nav id="navigation" aria-label="Main navigation"></nav></aside>
     <div>
-      <header id="business-header"><span id="business-name">Reference Retail Shop</span><button class="primary" id="ask-sahay" aria-expanded="false" aria-controls="sahay-chat">Ask Sahay</button></header>
+      <header id="business-header"><span id="business-name">Reference Retail Shop</span><div class="filters"><a id="switch-workspace" href="index.html#choose" hidden>Switch workspace</a><button id="workspace-signout" hidden>Sign out</button><button class="primary" id="ask-sahay" aria-expanded="false" aria-controls="sahay-chat">Ask Sahay</button></div></header>
       <p class="notice" id="storage-notice" role="status">Sale and purchase drafts stay separate from posted sample figures.</p>
       <div class="app-content"><main id="workspace" class="workspace"></main><section id="sahay-chat" aria-label="Ask Sahay" hidden></section></div>
     </div>

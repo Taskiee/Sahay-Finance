@@ -199,9 +199,10 @@ function render() {
   const [requested, mode, key] = location.hash.slice(1).split("/");
   const id = requested === "reports" || screensById.has(requested) || businessRoutes.has(requested) || adminRoutes.has(requested) || dashboardPages.has(requested) ? requested : "home";
   document.querySelector(".app").classList.toggle("settings-open", id === "settings");
-  document.querySelector("#business-name").textContent = settings.businessName;
+  document.querySelector("#business-name").textContent = liveWorkspace?.name ?? settings.businessName;
   setSahayChatContext(id);
   renderNavigation(id);
+  if (liveWorkspace) { renderLiveWorkspace(id, mode); return; }
   if (dashboardPages.has(id)) dashboardPages.get(id)(mode, key);
   else if (adminRoutes.has(id)) renderAdministration(id, mode);
   else if (businessRoutes.has(id)) renderBusiness(id, mode, key);
@@ -213,9 +214,58 @@ function render() {
   else renderList(screensById.get(id));
 }
 
+let liveWorkspace = null;
+let liveBooks = null;
+const livePostingRoutes = {
+  invoice: ["sale"], "payment-in": ["receipt"], "sale-return": ["sale_return"],
+  bill: ["purchase"], "payment-out": ["payment"], expense: ["expense"], "purchase-return": ["purchase_return"],
+  cash: ["opening", "transfer"], banks: ["opening", "transfer"],
+};
+function renderLiveWorkspace(id, mode) {
+  const show = (options = {}) => renderBooks(workspace, id, liveWorkspace, { ...options, onSnapshot: snapshot => { liveBooks = snapshot; } });
+  if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
+  else if (id === "parties" || id === "items") show();
+  else if (id === "reports") {
+    const reports = ["All Transactions", "Sale", "Purchase", "Day book", "Party Statement", "Profit And Loss"];
+    show({ report: reports.find(name => reportLink(name) === "#reports/" + mode) ?? reports[0] });
+  } else if (Object.hasOwn(livePostingRoutes, id)) {
+    show({ kinds: livePostingRoutes[id], title: screensById.get(id)?.[1] ?? (id === "cash" ? "Cash In Hand" : "Bank Accounts") });
+  } else {
+    const title = screensById.get(id)?.[1] ?? id.replaceAll("-", " ");
+    workspace.innerHTML = `<div class="panel"><h1>${escape(title)}</h1><p>This screen is available in the sample workspace while its live data connection is being developed.</p><a href="vyapar-workflows.html#${id}">Open sample screen</a></div>`;
+  }
+}
+
 async function startWorkspace() {
   const notice = document.querySelector("#storage-notice");
-  if (localServer) {
+  const entityId = new URLSearchParams(location.search).get("workspace");
+  if (entityId && liveAuth.hosted) {
+    try {
+      liveAuth.client = await createSahayAuthClient();
+      const { data: session } = await liveAuth.client.auth.getSession();
+      if (!session.session) { location.replace("index.html#signin"); return; }
+      const { data, error } = await liveAuth.client.rpc("sahay_workspaces");
+      if (error) throw error;
+      liveWorkspace = data.find(entity => entity.id === entityId);
+      if (!liveWorkspace) { location.replace("index.html"); return; }
+      liveAuth.activeEntity = liveWorkspace;
+      document.querySelector("#switch-workspace").hidden = data.length < 2;
+      const signout = document.querySelector("#workspace-signout");
+      signout.hidden = false;
+      signout.addEventListener("click", async () => {
+        const { error } = await liveAuth.client.auth.signOut({ scope: "local" });
+        if (error) { notice.textContent = "Could not sign out. Try again."; return; }
+        location.replace("index.html#signin");
+      });
+      liveAuth.client.auth.onAuthStateChange(event => {
+        if (event === "SIGNED_OUT") location.replace("index.html#signin");
+      });
+      notice.textContent = liveWorkspace.name === "Sahay Sample Retail Shop" ? "Fictional sample business · Posted records" : "Signed-in business · Posted records";
+    } catch {
+      notice.textContent = "Could not open the business workspace. Reload to retry.";
+      return;
+    }
+  } else if (localServer && !liveAuth.hosted) {
     notice.textContent = "Loading local workspace…";
     try { await loadWorkspace(); }
     catch (error) {
@@ -224,7 +274,7 @@ async function startWorkspace() {
     }
     notice.textContent = "Changes save on this computer. Sale and purchase drafts stay separate from posted sample figures.";
   } else {
-    notice.textContent = "File preview. Changes last for this session. Start the local server for durable saves.";
+    notice.textContent = "Sample workspace. Changes last for this session.";
   }
   window.addEventListener("hashchange", render);
   render();

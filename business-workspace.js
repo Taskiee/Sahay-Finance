@@ -99,8 +99,9 @@ function enableRecordSearch() {
   });
 }
 
-function renderHome() {
-  const total = type => businessParties.filter(party => party.type === type).reduce((sum, party) => sum + partyBalance(party), 0);
+function renderHome(snapshot) {
+  const total = type => snapshot ? (type === "To Receive" ? Number(snapshot.balances.receivable || 0) : -Number(snapshot.balances.payable || 0)) / 100
+    : businessParties.filter(party => party.type === type).reduce((sum, party) => sum + partyBalance(party), 0);
   workspace.innerHTML = `<div class="home-layout"><div>
     <div class="cards"><div class="panel">Total Receivable<strong>${money(total("To Receive"))}</strong><a href="#parties/view/customer">View customer dues</a></div>
     <div class="panel">Total Payable<strong>${money(total("To Pay"))}</strong><a href="#parties/view/supplier">View supplier dues</a></div></div>
@@ -111,14 +112,24 @@ function renderHome() {
     <div><div class="panel"><strong>WhatsApp Connect</strong><p>Connect messaging for your business.</p>${buttonLink("whatsapp", "Connect WhatsApp")}</div>
     <div class="panel"><strong>Google Profile Manager</strong><p>Manage your business profile.</p>${buttonLink("google-profile", "Connect Now")}</div>
     <div class="panel"><strong>Quick actions</strong><p class="filters">${buttonLink("invoice/new", "Add Sale")}${buttonLink("bill/new", "Add Purchase")}</p></div>
-    <div class="panel"><label>Add Widget of Your Choice<select id="home-widget"><option value="">Choose a widget</option><option value="cash">Cash In Hand</option><option value="stock">Stock quantity</option></select></label><p id="widget-value" aria-live="polite"></p></div></div></div>`;
+    <div class="panel"><label>Add Widget of Your Choice<select id="home-widget"><option value="">Choose a widget</option><option value="cash">Cash In Hand</option><option value="stock">Stock quantity</option></select></label><p id="widget-value" aria-live="polite"></p></div>
+    ${snapshot && liveAuth.activeEntity.name !== "Sahay Sample Retail Shop" ? '<div class="panel"><button id="sample-shop">Open sample business</button><p role="status"></p></div>' : ""}</div></div>`;
   const period = workspace.querySelector("#sales-period");
   period.value = settings.salesPeriod;
   function renderSalesChart() {
-    const values = period.value === "Last Month" ? [0, 0, 0] : [0, shopClosing.sales, shopClosing.sales];
-    const points = values.map((value, index) => `${36 + index * 246},${142 - value / shopClosing.sales * 105}`).join(" ");
+    const month = new Date();
+    if (period.value === "Last Month") month.setDate(0);
+    const monthKey = date => new Intl.DateTimeFormat("en-CA", {year:"numeric",month:"2-digit",timeZone:"Asia/Kolkata"}).format(date);
+    const values = snapshot ? [0, ...snapshot.postings.slice().reverse()
+      .filter(row => ["sale", "sale_return"].includes(row.kind) && (period.value === "All Time" || monthKey(new Date(row.created_at)) === monthKey(month)))
+      .map(row => (row.kind === "sale" ? row.amount : -row.amount) / 100)] : period.value === "Last Month" ? [0, 0, 0] : [0, shopClosing.sales, shopClosing.sales];
+    if (snapshot) for (let i = 1; i < values.length; i++) values[i] += values[i - 1];
+    if (values.length === 1) values.push(0);
+    const low = Math.min(0, ...values);
+    const high = Math.max(1, ...values);
+    const points = values.map((value, index) => `${36 + index * 492 / (values.length - 1)},${142 - (value - low) / (high - low) * 105}`).join(" ");
     workspace.querySelector("#sales-total").textContent = money(values.at(-1));
-    workspace.querySelector("#sales-chart").innerHTML = `<svg class="chart" viewBox="0 0 560 165" role="img" aria-label="Cumulative sample sales, ${money(values.at(-1))}">
+    workspace.querySelector("#sales-chart").innerHTML = `<svg class="chart" viewBox="0 0 560 165" role="img" aria-label="Cumulative sales, ${money(values.at(-1))}">
       <path d="M36 37H528 M36 72H528 M36 107H528 M36 142H528" stroke="#d5dde6"/><polyline points="${points}" fill="none" stroke="#1877d4" stroke-width="3"/>
       <text x="36" y="160" fill="#566273" font-size="12">Period start</text><text x="475" y="160" fill="#566273" font-size="12">Period end</text></svg>`;
   }
@@ -126,8 +137,8 @@ function renderHome() {
   renderSalesChart();
   workspace.querySelector("#home-widget").addEventListener("change", event => {
     const value = event.target.value;
-    workspace.querySelector("#widget-value").textContent = value === "cash" ? money(cashBalance())
-      : value === "stock" ? businessItems.reduce((sum, item) => sum + itemQuantity(item), 0) + " units" : "";
+    workspace.querySelector("#widget-value").textContent = value === "cash" ? money(snapshot ? Number(snapshot.balances.cash || 0) / 100 : cashBalance())
+      : value === "stock" ? (snapshot ? snapshot.items.reduce((sum, item) => sum + item.units, 0) : businessItems.reduce((sum, item) => sum + itemQuantity(item), 0)) + " units" : "";
   });
 }
 
