@@ -16,7 +16,8 @@ const password = (label, name, fresh) => `<label>${label}<input name="${name}" t
 const submit = label => `<button class="primary">${label}</button>`;
 const form = contents => `<form>${contents}<div class="error" role="alert"></div></form>`;
 const demo = '<p class="demo muted">Frontend demo. Use a fictional email and password. Email links and account states are simulated.</p><p><a href="vyapar-workflows.html">Open the populated demo workspace</a></p>';
-const protectedRoutes = new Set(["organisation", "entity", "choose", "lookup", "home", "import"]);
+const booksRoutes = new Set(["home", "parties", "items", "transactions"]);
+const protectedRoutes = new Set(["organisation", "entity", "choose", "lookup", "import", ...booksRoutes]);
 
 function renderAccess() {
   if (liveAuth.hosted && !liveAuth.ready) return;
@@ -28,6 +29,17 @@ function renderAccess() {
   }
   if (route !== "lookup" && protectedRoutes.has(route) && liveAuth.lookupFailed) { go("lookup"); return; }
   if (liveAuth.client && route === "reset" && !liveAuth.recovering) { go("forgot"); return; }
+  if (liveAuth.client && booksRoutes.has(route)) {
+    const entity = liveAuth.activeEntity;
+    if (!entity) { go(liveAuth.workspaces.length ? "choose" : "organisation"); return; }
+    app.classList.add("home");
+    app.innerHTML = `<h1>${html(entity.name)}</h1><div class="workspace">
+      <nav aria-label="Workspace navigation">${link("home", "Home")}${link("parties", "Parties")}${link("items", "Items")}
+      ${link("transactions", "Transactions")}${liveAuth.workspaces.length > 1 ? link("choose", "Switch workspace") : ""}${link("signout", "Sign out")}</nav>
+      <section id="books"></section></div>`;
+    renderBooks(app.querySelector("#books"), route, entity);
+    return;
+  }
   app.classList.toggle("home", route === "home" || route === "import");
   let title, body, handle;
   switch (route) {
