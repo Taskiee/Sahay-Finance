@@ -29,7 +29,9 @@ async function renderBooks(container, route, entity) {
     ["Payables", -Number(balances.payable || 0)], ["Inventory", balances.inventory],
   ];
   if (route === "home") {
-    container.innerHTML = "<h2>Home</h2>" + table(["Account", "Balance"], balanceRows.map(([label, amount]) => [label, booksMoney(amount)]));
+    container.innerHTML = '<h2>Home</h2><div class="live-figures">' + balanceRows.map(([label, amount]) =>
+      `<div>${label}<strong>${booksMoney(amount)}</strong></div>`).join("") +
+      '</div><p><a href="#transactions">Open Transactions</a></p>';
     return;
   }
   const master = route === "parties" || route === "items";

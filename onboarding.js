@@ -29,13 +29,18 @@ function renderAccess() {
   }
   if (route !== "lookup" && protectedRoutes.has(route) && liveAuth.lookupFailed) { go("lookup"); return; }
   if (liveAuth.client && route === "reset" && !liveAuth.recovering) { go("forgot"); return; }
+  app.classList.remove("live-workspace");
   if (liveAuth.client && booksRoutes.has(route)) {
     const entity = liveAuth.activeEntity;
     if (!entity) { go(liveAuth.workspaces.length ? "choose" : "organisation"); return; }
-    app.classList.add("home");
-    app.innerHTML = `<h1>${html(entity.name)}</h1><div class="workspace">
-      <nav aria-label="Workspace navigation">${link("home", "Home")}${link("parties", "Parties")}${link("items", "Items")}
-      ${link("transactions", "Transactions")}${liveAuth.workspaces.length > 1 ? link("choose", "Switch workspace") : ""}${link("signout", "Sign out")}</nav>
+    app.classList.add("live-workspace");
+    document.title = "Sahay Finance | " + entity.name;
+    const navLink = (id, label) => `<a href="#${id}"${route === id ? ' aria-current="page"' : ""}>${label}</a>`;
+    app.innerHTML = `<aside class="live-sidebar"><strong>Sahay Finance</strong><nav aria-label="Workspace navigation">
+      ${navLink("home", "Home")}${navLink("parties", "Parties")}${navLink("items", "Items")}${navLink("transactions", "Transactions")}
+      </nav><details><summary>Other modules</summary><p>Explore the original screens with sample data.</p><a href="vyapar-workflows.html">Open sample workspace</a></details></aside>
+      <div class="live-content"><header class="live-header"><strong>${html(entity.name)}</strong><div>
+      ${liveAuth.workspaces.length > 1 ? link("choose", "Switch workspace") : ""}${link("signout", "Sign out")}</div></header>
       <section id="books"></section></div>`;
     renderBooks(app.querySelector("#books"), route, entity);
     return;
