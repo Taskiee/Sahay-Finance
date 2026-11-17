@@ -1,0 +1,152 @@
+const liveDocumentRoutes = {
+  invoice: { kind: "sale", title: "Sale Invoices", action: "Add Sale", party: "customer" },
+  bill: { kind: "purchase", title: "Purchase Bills", action: "Add Purchase", party: "supplier" },
+  "payment-in": { kind: "receipt", title: "Payment-In", action: "Record Payment-In", source: "sale", account: true },
+  "payment-out": { kind: "payment", title: "Payment-Out", action: "Record Payment-Out", source: "purchase", account: true },
+  "sale-return": { kind: "sale_return", title: "Sale Return/Credit Note", action: "Add Credit Note", source: "sale", returned: true },
+  "purchase-return": { kind: "purchase_return", title: "Purchase Return/Dr. Note", action: "Add Debit Note", source: "purchase", returned: true },
+  expense: { kind: "expense", title: "Expenses", action: "Record Expense", account: true },
+};
+
+function liveDocumentRemaining(document, postings) {
+  return document.amount - postings.filter(row => row.source_id === document.id).reduce((sum, row) => sum + row.amount, 0);
+}
+
+function liveReturnAmount(document, postings, quantity) {
+  const returned = postings.filter(row => row.source_id === document.id && row.kind.endsWith("_return"))
+    .reduce((sum, row) => sum + row.units, 0);
+  return Math.round(document.amount * (returned + quantity) / document.units)
+    - Math.round(document.amount * returned / document.units);
+}
+
+function liveDocumentPayload(definition, data, snapshot) {
+  const payload = { kind: definition.kind };
+  if (definition.party) {
+    const units = Number(data.units);
+    const price = Math.round(Number(data.price) * 100);
+    if (!Number.isSafeInteger(units) || units < 1 || !Number.isSafeInteger(price) || price <= 0) throw new Error("Enter a positive whole quantity and unit price.");
+    Object.assign(payload, { units, amount: units * price, party_id: data.party_id, item_id: data.item_id });
+  } else if (definition.source) {
+    const original = snapshot.postings.find(row => row.id === data.source_id && row.kind === definition.source);
+    if (!original) throw new Error("Select the original document.");
+    Object.assign(payload, { source_id: original.id, amount: Math.round(Number(data.amount) * 100) });
+    if (definition.returned) {
+      payload.units = Number(data.units);
+      const returned = snapshot.postings.filter(row => row.source_id === original.id && row.kind.endsWith("_return")).reduce((sum, row) => sum + row.units, 0);
+      if (!Number.isSafeInteger(payload.units) || payload.units < 1 || payload.units > original.units - returned) throw new Error("Quantity exceeds the remaining returnable units.");
+      payload.amount = liveReturnAmount(original, snapshot.postings, payload.units);
+    }
+    if (payload.amount > liveDocumentRemaining(original, snapshot.postings)) throw new Error("Amount exceeds the outstanding balance.");
+  } else payload.amount = Math.round(Number(data.amount) * 100);
+  if (!Number.isSafeInteger(payload.amount) || payload.amount <= 0 || payload.amount > 1000000000000) throw new Error("Enter a valid positive amount.");
+  if (definition.account) payload.account = data.account;
+  return payload;
+}
+
+async function renderLiveDocuments(route, mode, key) {
+  const entity = liveWorkspace;
+  const hash = location.hash;
+  const definition = liveDocumentRoutes[route];
+  const current = () => liveWorkspace?.id === entity.id && location.hash === hash;
+  workspace.innerHTML = '<div class="panel">Loading records…</div>';
+  const { data: snapshot, error } = await liveAuth.client.rpc("sahay_accounting_snapshot", { p_entity: entity.id });
+  if (!current()) return;
+  if (error) {
+    workspace.innerHTML = '<div class="panel"><p role="alert">Could not load records.</p><button id="retry-documents">Try again</button></div>';
+    workspace.querySelector("#retry-documents").addEventListener("click", () => renderLiveDocuments(route, mode, key));
+    return;
+  }
+  liveBooks = snapshot;
+  const name = id => snapshot.parties.find(row => row.id === id)?.name || "—";
+  const own = snapshot.postings.filter(row => row.kind === definition.kind);
+  if (mode === "view") {
+    const record = own.find(row => row.id === key);
+    if (!record) { location.hash = route; return; }
+    const remaining = liveDocumentRemaining(record, snapshot.postings);
+    const actions = definition.party ? buttonLink((route === "invoice" ? "payment-in" : "payment-out") + "/new/" + record.id, "Record Payment")
+      + " " + buttonLink((route === "invoice" ? "sale-return" : "purchase-return") + "/new/" + record.id, "Record Return") : "";
+    workspace.innerHTML = pageTitle(definition.title, buttonLink(route, "Back to list")) +
+      '<div class="panel"><h2>' + escape(record.id.slice(0, 8)) + '</h2>' +
+      table(["Party", "Amount", ...(definition.party ? ["Outstanding"] : [])], [[name(record.party_id), booksMoney(record.amount), ...(definition.party ? [booksMoney(remaining)] : [])]]) +
+      '<p class="filters">' + (remaining > 0 ? actions : "") + '</p><h3>Linked activity</h3>' +
+      table(["Reference", "Type", "Amount"], snapshot.postings.filter(row => row.source_id === record.id).map(row => [row.id.slice(0,8), postingKinds[row.kind], booksMoney(row.amount)])) + '</div>';
+    return;
+  }
+  if (mode !== "new") {
+    workspace.innerHTML = pageTitle(definition.title, buttonLink(route + "/new", "+ " + definition.action, true)) +
+      '<div class="panel"><label>Search party or reference<input id="document-search" type="search"></label></div><div class="panel" id="document-list"></div>';
+    const draw = () => {
+      const search = workspace.querySelector("#document-search").value.toLowerCase().trim();
+      const rows = own.filter(row => (name(row.party_id) + row.id).toLowerCase().includes(search));
+      workspace.querySelector("#document-list").innerHTML = rows.length ? dashboardTable(
+        ["Reference", "Party", "Date", "Amount", ...(definition.party ? ["Outstanding"] : [])],
+        rows.map(row => [`<a href="#${route}/view/${row.id}">${row.id.slice(0,8)}</a>`, escape(name(row.party_id)),
+          escape(new Date(row.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })), booksMoney(row.amount),
+          ...(definition.party ? [booksMoney(liveDocumentRemaining(row, snapshot.postings))] : [])])) : '<div class="empty">No matching records.</div>';
+    };
+    workspace.querySelector("#document-search").addEventListener("input", draw);
+    draw();
+    return;
+  }
+  const select = (label, field, rows, display) => `<label>${label}<select name="${field}" required><option value="">Choose ${label.toLowerCase()}</option>${rows.map(row => `<option value="${row.id}">${escape(display(row))}</option>`).join("")}</select></label>`;
+  const sourceRows = snapshot.postings.filter(row => row.kind === definition.source && liveDocumentRemaining(row, snapshot.postings) > 0);
+  workspace.innerHTML = `<form id="live-document-form">${pageTitle(definition.action, buttonLink(route, "Back to list"))}
+    <div class="panel editor-meta"><div>
+    ${definition.party ? select("Party", "party_id", snapshot.parties.filter(row => row.kind === definition.party), row => row.name) : ""}
+    ${definition.source ? select("Original document", "source_id", sourceRows, row => row.id.slice(0,8) + " · " + name(row.party_id) + " · Due " + booksMoney(liveDocumentRemaining(row,snapshot.postings))) : ""}
+    ${definition.account ? '<label>Payment type<select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label>' : ""}
+    </div><div><p>Reference assigned when posted</p><p>Posting date · ${new Date().toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p></div></div>
+    <div class="panel">
+    ${definition.party ? '<p class="muted">Single-item entry · Amounts use the tax-free posting model.</p><div class="field-grid">' +
+      select("Item", "item_id", snapshot.items, row => row.name + " · Stock " + row.units) +
+      '<label>Quantity<input name="units" type="number" min="1" max="1000000" step="1" required></label><label>Price/unit (INR)<input name="price" type="number" min="0.01" step="0.01" required></label></div>' : ""}
+    ${definition.returned ? '<label>Return quantity<input name="units" type="number" min="1" step="1" required></label><p>Credit uses the original price and is applied to the outstanding balance.</p>' : ""}
+    ${!definition.party && !definition.returned ? '<label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" required></label>' : ""}
+    <p>Total · <strong id="document-total">—</strong></p><p id="document-error" role="alert" class="error"></p>
+    </div><div class="panel footer"><span id="document-status" role="status"></span><button class="save" id="post-document">Post ${definition.title}</button></div></form>`;
+  const form = workspace.querySelector("#live-document-form");
+  if (key && form.elements.source_id) form.elements.source_id.value = sourceRows.some(row => row.id === key) ? key : "";
+  const storageKey = "sahay-pending/" + entity.id + "/" + route;
+  let pending;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(storageKey));
+    if (pending?.fields) for (const [field, value] of Object.entries(pending.fields)) {
+      if (form.elements.namedItem(field)) form.elements.namedItem(field).value = value;
+    }
+  } catch { pending = null; }
+  const read = () => Object.fromEntries(new FormData(form));
+  const preview = () => {
+    try { workspace.querySelector("#document-total").textContent = booksMoney(liveDocumentPayload(definition, read(), snapshot).amount); }
+    catch { workspace.querySelector("#document-total").textContent = "—"; }
+  };
+  form.addEventListener("input", preview);
+  preview();
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("#post-document");
+    if (button.disabled) return;
+    const status = form.querySelector("#document-status");
+    const errorBox = form.querySelector("#document-error");
+    let payload;
+    try { payload = liveDocumentPayload(definition, read(), snapshot); }
+    catch (failure) { errorBox.textContent = failure.message; return; }
+    const signature = JSON.stringify(payload);
+    if (pending?.signature !== signature) pending = { signature, id: crypto.randomUUID(), fields: read() };
+    try { sessionStorage.setItem(storageKey, JSON.stringify(pending)); } catch { /* In-memory retry remains available. */ }
+    button.disabled = true;
+    for (const control of form.querySelectorAll("input, select")) control.disabled = true;
+    errorBox.textContent = "";
+    status.textContent = "Posting…";
+    try {
+      const { error: failure } = await liveAuth.client.rpc("sahay_post", { p_entity: entity.id, p_request: pending.id, p_data: payload });
+      if (failure) throw failure;
+      try { sessionStorage.removeItem(storageKey); } catch { /* Continue after successful posting. */ }
+      if (current()) location.hash = route;
+    } catch (failure) {
+      if (current()) { errorBox.textContent = failure.message || "Could not post. Try again."; status.textContent = ""; }
+    } finally {
+      button.disabled = false;
+      for (const control of form.querySelectorAll("input, select")) control.disabled = false;
+    }
+  });
+}

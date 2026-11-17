@@ -202,7 +202,7 @@ function render() {
   document.querySelector("#business-name").textContent = liveWorkspace?.name ?? settings.businessName;
   setSahayChatContext(id);
   renderNavigation(id);
-  if (liveWorkspace) { renderLiveWorkspace(id, mode); return; }
+  if (liveWorkspace) { renderLiveWorkspace(id, mode, key); return; }
   if (dashboardPages.has(id)) dashboardPages.get(id)(mode, key);
   else if (adminRoutes.has(id)) renderAdministration(id, mode);
   else if (businessRoutes.has(id)) renderBusiness(id, mode, key);
@@ -221,13 +221,15 @@ const livePostingRoutes = {
   bill: ["purchase"], "payment-out": ["payment"], expense: ["expense"], "purchase-return": ["purchase_return"],
   cash: ["opening", "transfer"], banks: ["opening", "transfer"],
 };
-function renderLiveWorkspace(id, mode) {
+function renderLiveWorkspace(id, mode, key) {
   const show = (options = {}) => renderBooks(workspace, id, liveWorkspace, { ...options, onSnapshot: snapshot => { liveBooks = snapshot; } });
   if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
   else if (id === "parties" || id === "items") show();
   else if (id === "reports") {
     const reports = ["All Transactions", "Sale", "Purchase", "Day book", "Party Statement", "Profit And Loss"];
     show({ report: reports.find(name => reportLink(name) === "#reports/" + mode) ?? reports[0] });
+  } else if (Object.hasOwn(liveDocumentRoutes, id)) {
+    renderLiveDocuments(id, mode, key);
   } else if (Object.hasOwn(livePostingRoutes, id)) {
     show({ kinds: livePostingRoutes[id], title: screensById.get(id)?.[1] ?? (id === "cash" ? "Cash In Hand" : "Bank Accounts") });
   } else {

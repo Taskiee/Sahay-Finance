@@ -27,7 +27,7 @@ async function renderBooks(container, route, entity, config = {}) {
   if (config.onSnapshot) config.onSnapshot(snapshot);
   const { parties, items, postings, balances } = snapshot;
   const table = (headers, rows) => rows.length ? `<div class="books-scroll"><table><thead><tr>${headers.map(text => `<th scope="col">${text}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${html(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "<p>No records yet.</p>";
+    <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "<p>No records yet.</p>";
   const balanceRows = [
     ["Cash", balances.cash], ["Bank", balances.bank], ["Receivables", balances.receivable],
     ["Payables", -Number(balances.payable || 0)], ["Inventory", balances.inventory],
@@ -49,7 +49,7 @@ async function renderBooks(container, route, entity, config = {}) {
       ? table(["Party", "Type", "Outstanding"], partyRows()) : history(rows);
     container.innerHTML = `<div class="report-layout"><nav class="catalogue" aria-label="Reports">${reportLinks.map(name =>
       `<a href="${reportLink(name)}"${name === report ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-      <div class="panel"><h1>${html(report)}</h1><p>Posted records</p>${result}</div></div>`;
+      <div class="panel"><h1>${escape(report)}</h1><p>Posted records</p>${result}</div></div>`;
     return;
   }
   if (route === "home") {
@@ -86,7 +86,7 @@ async function renderBooks(container, route, entity, config = {}) {
       return [row.name, row.kind, booksMoney(due)];
     });
   }
-  const options = (rows, label = row => row.name) => rows.map(row => `<option value="${row.id}">${html(label(row))}</option>`).join("");
+  const options = (rows, label = row => row.name) => rows.map(row => `<option value="${row.id}">${escape(label(row))}</option>`).join("");
   if (master) {
     container.innerHTML = `<h2>${isParty ? "Parties" : "Items"}</h2><form id="books-form">
       <label>Name<input name="name" maxlength="120" required></label>
