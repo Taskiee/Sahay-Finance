@@ -1,0 +1,74 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Trade Lines','Trade Lines','','Trading / Distribution','1 April');
+do $$
+declare e uuid; other uuid; customer uuid; supplier uuid; a uuid; b uuid; quote uuid:=gen_random_uuid(); po uuid:=gen_random_uuid();
+ req uuid:=gen_random_uuid(); order_id uuid; challan uuid; invoice uuid; result jsonb; payload jsonb; before_state jsonb; backup jsonb; restored uuid; count_before integer; line uuid;
+begin
+ select id into e from sahay.entities where name='Trade Lines';
+ customer:=public.sahay_add_master(e,'party','Customer','customer');supplier:=public.sahay_add_master(e,'party','Supplier','supplier');
+ a:=public.sahay_add_master(e,'item','A');b:=public.sahay_add_master(e,'item','B');
+ payload:=jsonb_build_object('id',po,'version',0,'kind','purchase-order','party_id',supplier,'date','2026-11-18','due','2026-11-30','lines',jsonb_build_array(jsonb_build_object('item_id',a,'units',10,'unit_price',1000),jsonb_build_object('item_id',b,'units',8,'unit_price',2000)));
+ perform public.sahay_save_document(e,payload);perform public.sahay_save_document(e,payload);
+ if (select count(*) from sahay.trade_lines where document_id=po)<>2 or exists(select 1 from sahay.postings where entity_id=e) then raise exception 'Save/retry posted stock or lost lines';end if;
+ begin
+  perform public.sahay_save_document(e,jsonb_set(payload,'{lines,1,units}','0')||'{"version":1}');raise exception 'Expected invalid line';
+ exception when others then if sqlerrm='Expected invalid line' then raise;end if;end;
+ if (select units from sahay.trade_lines where document_id=po and position=2)<>8 then raise exception 'Failed save changed lines';end if;
+ result:=public.sahay_fulfil_document(e,req,po,'bill','[{"position":1,"units":4},{"position":2,"units":3}]');
+ if public.sahay_fulfil_document(e,req,po,'bill','[{"position":1,"units":4},{"position":2,"units":3}]')<>result then raise exception 'Retry duplicated bill';end if;
+ if (select units from sahay.items where id=a)<>4 or (select units from sahay.items where id=b)<>3 then raise exception 'Partial receipt stock mismatch';end if;
+ before_state:=public.sahay_document_snapshot(e);
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),po,'bill','[{"position":1,"units":7}]');raise exception 'Expected overfulfilment';
+ exception when others then if sqlerrm<>'Quantity exceeds remaining units' then raise;end if;end;
+ begin perform public.sahay_fulfil_document(e,req,po,'bill','[{"position":1,"units":1}]');raise exception 'Expected request mismatch';
+ exception when others then if sqlerrm<>'Conversion request already used' then raise;end if;end;
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),po,'bill','[{"position":1,"units":1},{"position":1,"units":1}]');raise exception 'Expected duplicate line';
+ exception when others then if sqlerrm<>'Duplicate or missing line' then raise;end if;end;
+ if public.sahay_document_snapshot(e)<>before_state then raise exception 'Rejected conversion changed records';end if;
+ perform public.sahay_fulfil_document(e,gen_random_uuid(),po,'bill','[{"position":1,"units":6},{"position":2,"units":5}]');
+ if (select sum(units) from sahay.trade_allocations where document_id=po)<>18 then raise exception 'PO quantities did not complete';end if;
+ payload:=jsonb_build_object('id',quote,'version',0,'kind','estimate','party_id',customer,'date','2026-11-18','due','2026-12-01','notes','Preserve me','lines',jsonb_build_array(jsonb_build_object('item_id',a,'units',6,'unit_price',2500),jsonb_build_object('item_id',b,'units',4,'unit_price',3500)));
+ perform public.sahay_save_document(e,payload);
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),quote,'sale-order','[{"position":1,"units":1}]');raise exception 'Expected complete quote rule';
+ exception when others then if sqlerrm<>'Convert the complete quotation to an order' then raise;end if;end;
+ result:=public.sahay_fulfil_document(e,gen_random_uuid(),quote,'sale-order','[{"position":1,"units":6},{"position":2,"units":4}]');order_id:=(result->>'id')::uuid;
+ if (select notes from sahay.trade_documents where id=order_id)<>'Preserve me' or (select count(*) from sahay.trade_lines where document_id=order_id)<>2 then raise exception 'Order did not preserve source';end if;
+ begin perform public.sahay_save_document(e,payload||jsonb_build_object('id',order_id,'kind','sale-order','version',1));raise exception 'Expected linked edit rejection';
+ exception when others then if sqlerrm<>'Linked document cannot be edited' then raise;end if;end;
+ result:=public.sahay_fulfil_document(e,gen_random_uuid(),order_id,'challan','[{"position":1,"units":2},{"position":2,"units":1}]');challan:=(result->>'id')::uuid;
+ if (select units from sahay.items where id=a)<>10 then raise exception 'Challan moved stock prematurely';end if;
+ result:=public.sahay_fulfil_document(e,gen_random_uuid(),challan,'invoice','[{"position":1,"units":1},{"position":2,"units":1}]');invoice:=(result->>'id')::uuid;
+ if (select units from sahay.items where id=a)<>9 or (select units from sahay.items where id=b)<>7 then raise exception 'Invoice stock mismatch';end if;
+ if (select count(*) from sahay.payment_dates d join sahay.bundle_lines l on l.posting_id=d.posting_id where l.bundle_id=invoice and d.due_date='2026-12-01')<>2 then raise exception 'Invoice due date lost';end if;
+ perform public.sahay_fulfil_document(e,gen_random_uuid(),challan,'invoice','[{"position":1,"units":1}]');
+ perform public.sahay_fulfil_document(e,gen_random_uuid(),order_id,'invoice','[{"position":1,"units":4},{"position":2,"units":3}]');
+ before_state:=public.sahay_document_snapshot(e);
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),order_id,'invoice','[{"position":1,"units":1}]');raise exception 'Expected duplicate stock protection';
+ exception when others then if sqlerrm<>'Quantity exceeds remaining units' then raise;end if;end;
+ if public.sahay_document_snapshot(e)<>before_state then raise exception 'Duplicate conversion changed stock';end if;
+ -- Insufficient stock in the second line must roll back the first line too.
+ payload:=payload||jsonb_build_object('id',gen_random_uuid(),'kind','proforma','lines',jsonb_build_array(jsonb_build_object('item_id',a,'units',1,'unit_price',2500),jsonb_build_object('item_id',b,'units',50,'unit_price',3500)));
+ perform public.sahay_save_document(e,payload);before_state:=public.sahay_document_snapshot(e);
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),(payload->>'id')::uuid,'invoice','[{"position":1,"units":1},{"position":2,"units":50}]');raise exception 'Expected insufficient stock';
+ exception when others then if sqlerrm<>'Insufficient stock' then raise;end if;end;
+ if public.sahay_document_snapshot(e)<>before_state then raise exception 'Failed invoice partially changed records';end if;
+ perform sahay.validate_trade_links(e);
+ backup:=public.sahay_backup(e);restored:=public.sahay_restore_backup(e,gen_random_uuid(),backup);
+ if (select count(*) from sahay.trade_lines where entity_id=restored)<>(select count(*) from sahay.trade_lines where entity_id=e)
+  or (select count(*) from sahay.trade_allocations where entity_id=restored)<>(select count(*) from sahay.trade_allocations where entity_id=e)
+  or public.sahay_accounting_snapshot(e)->'balances'<>public.sahay_accounting_snapshot(restored)->'balances' then raise exception 'Restore lost trade flow';end if;
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_restore_backup(e,gen_random_uuid(),jsonb_set(backup,'{allocations,0,units}','999'));raise exception 'Expected corrupt restore rejection';
+ exception when others then if sqlerrm='Expected corrupt restore rejection' then raise;end if;end;
+ if (select count(*) from sahay.entities)<>2 then raise exception 'Invalid restore left a business';end if;
+ update sahay.memberships set role='Accountant';
+ begin perform public.sahay_fulfil_document(e,gen_random_uuid(),quote,'sale-order','[{"position":1,"units":1}]');raise exception 'Accountant converted';exception when insufficient_privilege then null;end;
+ update sahay.memberships set role='Owner';
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+ perform public.sahay_initial_setup('Other','Other','','Trading / Distribution','1 April');select id into other from sahay.entities where name='Other';
+ begin perform public.sahay_fulfil_document(other,gen_random_uuid(),quote,'sale-order','[{"position":1,"units":1}]');raise exception 'Foreign document read';exception when others then if sqlerrm<>'Document unavailable' then raise;end if;end;
+ raise notice 'Multi-item trades: partial receiving, quantities, retry, atomic stock, source links, dates, restore and access passed';
+end $$;
+rollback;

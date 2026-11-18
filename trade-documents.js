@@ -37,6 +37,7 @@ async function renderTradeDocuments(route, mode, key) {
     return;
   }
   liveBooks = snapshot;
+  if (Array.isArray(snapshot.trade_lines)) return renderMultiTradeDocuments(route, mode, key, snapshot);
   const docs = snapshot.documents.filter(doc => doc.kind === route);
   const doc = docs.find(row => row.id === key);
   const partyName = id => snapshot.parties.find(row => row.id === id)?.name || "Unknown party";

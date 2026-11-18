@@ -20,7 +20,9 @@ async function renderMultiDocuments(route, mode, key) {
   if (mode === 'view') {
     if (!bundle) return renderLiveDocuments(route,mode,key);
     const rows = children(key), due = outstanding(rows);
+    const origin = snapshot.trade_origins?.find(row => row.bundle_id === key);
     workspace.innerHTML = pageTitle(definition.title,buttonLink(route,'Back to list')) + '<div class="panel"><h2>' + escape(partyName(bundle.party_id)) + '</h2><p>Reference ' + escape(key.slice(0,8)) + '</p>' +
+      (origin ? '<p>Created from '+buttonLink(origin.kind+'/view/'+origin.document_id,tradeDocumentKinds[origin.kind].title+' · '+origin.document_id.slice(0,8))+'</p>' : '') +
       dashboardTable(['Item','Quantity','Price/unit','Original amount','Outstanding','Action'],rows.map(p => [escape(itemName(p.item_id)),p.units,booksMoney(p.amount/p.units),booksMoney(p.amount),p.voided?'Reversed':booksMoney(liveDocumentRemaining(p,snapshot.postings)),buttonLink(route+'/view/'+p.id,'View line / correct') + (!p.voided && liveDocumentRemaining(p,snapshot.postings)>0?' '+buttonLink((route==='invoice'?'sale-return':'purchase-return')+'/new/'+p.id,'Return'):'')])) +
       '<p>Original total · <strong>'+booksMoney(total(rows))+'</strong> · Outstanding · <strong>'+booksMoney(due)+'</strong></p><button id="print-bundle">Print / Save PDF</button>' +
       (due>0?'<form id="bundle-payment"><h3>Record '+(route==='invoice'?'collection':'payment')+'</h3><p>Applied to open lines in order.</p><div class="field-grid"><label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" max="'+due/100+'" required></label><label>Payment type<select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label></div><button class="save">Record payment</button><p role="alert" class="error"></p></form>':'')+'</div>';

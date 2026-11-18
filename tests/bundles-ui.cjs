@@ -30,6 +30,7 @@ const {chromium}=require(process.env.SAHAY_PLAYWRIGHT);
  await page.evaluate(()=>window.fail=false);await page.locator('#post-document').click();await page.waitForURL(/#invoice$/);
  const calls=await page.evaluate(()=>window.calls);assert.equal(calls.length,2);assert.equal(calls[0].p_request,calls[1].p_request);assert.equal(calls[0].p_data.lines.length,2);assert.equal(calls[0].p_data.due_date,'2026-11-30');assert.equal(calls[0].p_data.lines[1].price,3000);
  await page.getByRole('link',{name:'bundle-t',exact:true}).click();
+ await page.getByRole('link',{name:'Return',exact:true}).first().waitFor();
  assert.equal(await page.getByRole('link',{name:'Return',exact:true}).count(),2);
  await page.locator('[name=amount]').fill('50');await page.getByRole('button',{name:'Record payment',exact:true}).click();
  await page.waitForFunction(()=>window.calls.length===3);assert.equal((await page.evaluate(()=>window.calls.at(-1))).name,'sahay_pay_bundle');
