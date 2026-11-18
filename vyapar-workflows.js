@@ -236,7 +236,8 @@ function renderLiveWorkspace(id, mode, key) {
   } else if (Object.hasOwn(tradeDocumentKinds, id)) {
     renderTradeDocuments(id, mode, key);
   } else if (Object.hasOwn(liveDocumentRoutes, id)) {
-    renderLiveDocuments(id, mode, key);
+    if (id === "invoice" || id === "bill") renderMultiDocuments(id, mode, key);
+    else renderLiveDocuments(id, mode, key);
   } else if (Object.hasOwn(livePostingRoutes, id)) {
     show({ kinds: livePostingRoutes[id], title: screensById.get(id)?.[1] ?? (id === "cash" ? "Cash In Hand" : "Bank Accounts") });
   } else {
