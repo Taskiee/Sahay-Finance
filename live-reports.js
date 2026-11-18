@@ -1,4 +1,4 @@
-const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History"];
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds"];
 const liveReportFilters={from:"",to:"",party:""};
 function liveReportData(snapshot,name,filters=liveReportFilters){
  const end=filters.to||"9999-12-31",start=filters.from||"0001-01-01";
@@ -14,6 +14,13 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
  const journalFor=posting=>snapshot.journal.filter(line=>line.posting_id===posting.id);
  const cash=booksMoney;
  const history=rows=>({columns:["Reference","Type","Date","Party","Document amount","Status"],rows:rows.map(row=>[row.id.slice(0,8),postingKinds[row.kind]||"Reversal",dated(row),nameOf(effective(row)?.party_id),cash(row.amount),row.voided?"Reversed":"Posted"]),sources:rows.filter(row=>!row.voided&&row.kind!=="reversal")});
+ if(name==='Returns & Refunds'){
+  const rows=period.filter(row=>['sale_return','purchase_return'].includes(effective(row)?.kind));
+  return {columns:['Reference','Original document','Date','Party','Return value','Credit against dues','Refund','Account','Status'],rows:rows.map(row=>{
+   const source=effective(row),factor=row.kind==='reversal'?-1:1;
+   return [row.id.slice(0,8),source.source_id?.slice(0,8)||'—',dated(row),nameOf(source.party_id),cash(source.amount*factor),cash((source.amount-Number(source.refund_amount||0))*factor),cash(Number(source.refund_amount||0)*factor),source.refund_account||'—',row.kind==='reversal'?'Reversal':row.voided?'Reversed':'Posted'];
+  }),sources:rows.filter(row=>!row.voided&&row.kind!=='reversal')};
+ }
  if(name==="Correction History")return {columns:["Reversal","Original","Date","Reason"],rows:(snapshot.corrections||[]).filter(row=>dated(row)>=start&&dated(row)<=end).map(row=>[row.id.slice(0,8),row.source_id.slice(0,8),dated(row),row.reason])};
  if(name==="Sale")return history(period.filter(row=>["sale","sale_return"].includes(effective(row)?.kind)));
  if(name==="Purchase")return history(period.filter(row=>["purchase","purchase_return"].includes(effective(row)?.kind)));

@@ -82,7 +82,7 @@ async function renderBooks(container, route, entity, config = {}) {
   function partyRows() {
     return parties.map(row => {
       const own = postings.filter(post => post.party_id === row.id);
-      const due = own.reduce((sum, post) => sum + (["sale", "purchase"].includes(post.kind) ? post.amount : -post.amount), 0);
+      const due = own.reduce((sum, post) => sum + (["sale", "purchase"].includes(post.kind) ? post.amount : -post.amount + Number(post.refund_amount || 0)), 0);
       return [row.name, row.kind, booksMoney(due)];
     });
   }

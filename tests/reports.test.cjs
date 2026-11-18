@@ -26,3 +26,13 @@ test("CSV handles embedded commas, quotes and multiline names",()=>{
  assert.equal(rows[2][0],"Two\nLines");
  assert.throws(()=>vm.runInContext('parseSahayCsv(\'"unclosed\')',context),/closing quote/);
 });
+
+test('refund report separates full return value from credit and money, including reversals',()=>{
+ context.snapshot={parties:[{id:'customer',name:'Customer',kind:'customer'}],items:[],postings:[],journal:[],ledger_postings:[
+  {id:'return',kind:'sale_return',source_id:'invoice',party_id:'customer',amount:8000,refund_amount:2000,refund_account:'cash',voided:true,created_at:'2026-11-10T12:00:00Z'},
+  {id:'reversed',kind:'reversal',source_id:'return',amount:8000,created_at:'2026-11-11T12:00:00Z'},
+ ]};
+ const report=vm.runInContext('liveReportData(snapshot,"Returns & Refunds",{from:"2026-11-01",to:"2026-11-30"})',context);
+ assert.equal(report.rows[0][4],'80');assert.equal(report.rows[0][5],'60');assert.equal(report.rows[0][6],'20');assert.equal(report.rows[0][7],'cash');
+ assert.equal(report.rows[1][4],'-80');assert.equal(report.rows[1][5],'-60');assert.equal(report.rows[1][6],'-20');
+});
