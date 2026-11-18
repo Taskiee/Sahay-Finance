@@ -23,12 +23,31 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     return { ...row, open: remaining(row), party: snapshot.parties.find(party => party.id === row.party_id)?.name || "Unknown party",
       due: dates?.due_date, expected: dates?.expected_date, note: dates?.note || "" };
   });
+  const groups = new Map();
+  for (const row of dues) {
+    const link = snapshot.bundle_lines?.find(line => line.posting_id === row.id);
+    const bundle = link && snapshot.bundles?.find(bundle => bundle.id === link.bundle_id && bundle.kind === row.kind);
+    const id = bundle?.id || row.id;
+    if (!groups.has(id)) groups.set(id, { id, kind:row.kind, party_id:row.party_id, party:row.party, bundled:Boolean(bundle), parts:[], open:0 });
+    const group=groups.get(id); group.parts.push(row);group.open+=row.open;
+    row.document_id=id;
+  }
+  const documents=[...groups.values()].map(group=>{
+    const common=key=>group.parts.every(p=>p[key]===group.parts[0][key])?group.parts[0][key]:null;
+    return {...group,due:common('due'),expected:common('expected'),note:common('note')||'',
+      mixedDue:new Set(group.parts.map(p=>p.due||'')).size>1,mixedExpected:new Set(group.parts.map(p=>p.expected||'')).size>1,
+      missingDue:group.parts.some(p=>!p.due),missingDate:group.parts.some(p=>!p.due&&!p.expected)};
+  });
   const end = addBusinessDays(asOf, horizon - 1);
-  const events = dues.filter(row => row.expected || row.due).map(row => ({
-    id: row.id, label: row.party + " · " + row.id.slice(0, 8), date: row.expected || row.due,
-    cents: row.kind === "sale" ? row.open : -row.open, source: row.expected ? "Expected payment date" : "Invoice/bill due date",
-    route: (row.kind === "sale" ? "invoice" : "bill") + "/view/" + row.id,
-  }));
+  const eventGroups=new Map();
+  for(const row of dues.filter(row=>row.expected||row.due)){
+    const date=row.expected||row.due,source=row.expected?'Expected payment date':'Invoice/bill due date';
+    const key=row.document_id+'|'+date+'|'+source;
+    if(!eventGroups.has(key))eventGroups.set(key,{id:row.document_id===row.id?row.id:row.document_id+'@'+date+'@'+source,label:row.party+' · '+row.document_id.slice(0,8),date,cents:0,source,
+      route:(row.kind==='sale'?'invoice':'bill')+'/view/'+row.document_id});
+    eventGroups.get(key).cents+=row.kind==='sale'?row.open:-row.open;
+  }
+  const events=[...eventGroups.values()];
   for (const plan of snapshot.cash_plans) events.push({ id: plan.id, label: plan.label, date: plan.payment_date,
     cents: plan.direction === "in" ? Number(plan.amount) : -Number(plan.amount), scenario: plan.scenario, source: "Owner assumption" });
   const opening = Number(snapshot.balances.cash || 0) + Number(snapshot.balances.bank || 0);
@@ -64,7 +83,7 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     return { ...item, minimum: Number(rule?.minimum_units || 0), reorder: Number(rule?.reorder_units || 0),
       unitCost, sales: net(month, "amount"), cost: net(month, "cost"), sold: net(month, "units"), recentSold: net(recent, "units") };
   });
-  return { asOf, end, opening, dues, events, base: forecast(false), scenario: forecast(true), products,
-    overdue: events.filter(event => event.date < asOf && !event.scenario), missing: dues.filter(row => !row.expected && !row.due) };
+  return { asOf, end, opening, dues, documents, events, profitActivity:activity.filter(row => ["sale","sale_return"].includes(row.kind) && inMonth(row)), base: forecast(false), scenario: forecast(true), products,
+    overdue: events.filter(event => event.date < asOf && !event.scenario), missing: documents.filter(row => row.missingDate) };
 }
 if (typeof module !== "undefined") module.exports = { businessDate, addBusinessDays, liveDashboardModel };

@@ -27,9 +27,15 @@ function sahayAnswer(question) {
         links: [{label:"Review cash plan and source entries",route:"scenario-analysis"},{label:"Review collection and payment dates",route:"collections-payments"}] };
     }
     if (/reorder|stock/.test(query)) return { text: model ? model.products.filter(item=>item.units<item.minimum).length + " items are below their saved minimum stock. Review quantities and unit costs before adding a purchase scenario." : "Open Stock & Reordering to review stock thresholds and costs.", links:[{label:"Review reorders",route:"stock-reordering"}] };
+    if (/bill|supplier/.test(query) && /week|overdue|due\b/.test(query)) {
+      if(!model)return {text:'Open Collections & Payments to load supplier due dates.',links:[{label:'Review payments',route:'collections-payments'}]};
+      const due=model.documents.filter(row=>row.kind==='purchase').map(row=>({...row,open:row.parts.filter(p=>p.due&&p.due<=addBusinessDays(model.asOf,7)).reduce((sum,p)=>sum+p.open,0)})).filter(row=>row.open>0);
+      return {text:due.length?'Supplier bills overdue or due within seven days: '+due.map(row=>row.party+' - '+row.id.slice(0,8)+' ('+booksMoney(row.open)+')').join(', ')+'.':'No supplier bills with a known due date are overdue or due within seven days.',links:[{label:'Review collections and payments',route:'collections-payments'}]};
+    }
     if (/collect|overdue|follow up|attention/.test(query)) {
-      const overdue = model?.dues.filter(row=>row.kind==="sale"&&row.due&&row.due<model.asOf) || [];
-      return {text:model ? (overdue.length ? "Overdue customers: "+overdue.map(row=>row.party+" ("+booksMoney(row.open)+")").join(", ")+". " : "No customer invoices with a known due date are overdue. ") +
+      const overdue = model?.documents.filter(row=>row.kind==='sale').map(row=>({...row,
+        open:row.parts.filter(part=>part.due&&part.due<model.asOf).reduce((sum,part)=>sum+part.open,0)})).filter(row=>row.open>0) || [];
+      return {text:model ? (overdue.length ? "Overdue customer documents: "+overdue.map(row=>row.party+" - "+row.id.slice(0,8)+" ("+booksMoney(row.open)+")").join(", ")+". " : "No customer invoices with a known due date are overdue. ") +
         model.missing.length+" open documents have no payment date." : "Open Collections & Payments to load due dates and outstanding documents.",
         links:[{label:"Review collections",route:"collections-payments"}]};
     }
@@ -45,7 +51,7 @@ function sahayAnswer(question) {
       text: `Posted cash is ${booksMoney(balances.cash)}, bank is ${booksMoney(balances.bank)}, customer dues are ${booksMoney(balances.receivable)}, and supplier dues are ${booksMoney(-Number(balances.payable || 0))}.`,
       links: [{ label: "Open Home", route: "home" }],
     };
-    return { text: "I can explain posted cash, dues, and net profit for this business. Live forecasts and product analysis are still pending.", links: [] };
+    return { text: "I can explain posted cash, dues, and net profit for this business. I can also explain dated cash forecasts, collections, supplier payments and product gross profit.", links: [] };
   }
   const query = question.toLowerCase();
   const link = (label, route) => ({ label, route });
@@ -189,9 +195,16 @@ function addSahayDraft(text, separator = "\n") {
 }
 
 async function requestSahayAnswer({ question, files }) {
-  // The sample answer engine has no document reader or upload endpoint.
+  // Refresh the authorised business snapshot before explaining its figures.
+  if(question && typeof liveWorkspace!=='undefined' && liveWorkspace){
+    const entity=liveWorkspace;
+    const {data,error}=await liveAuth.client.rpc('sahay_dashboard_snapshot',{p_entity:entity.id});
+    if(error||!data||liveWorkspace?.id!==entity.id)throw new Error('Could not refresh business figures.');
+    liveBooks=data;
+  }
+  // Attachments have no document reader or upload endpoint.
   const answer = question ? sahayAnswer(question) : { text: "What would you like to know about the attached file?", links: [] };
-  if (files.length) answer.text += " File analysis is unavailable here. Replies use only the sample dashboard figures.";
+  if (files.length) answer.text += " File analysis is unavailable here. Replies use only the dashboard figures; the selected files have not been read.";
   return answer;
 }
 

@@ -51,3 +51,22 @@ test("expected dates move receipts without changing invoice due date",()=>{
  assert.equal(result.base.events.find(row=>row.id==="sale").date,"2026-11-25");
  assert.equal(result.base.shortfall.balance,-60000);
 });
+
+test('multi-item invoices group collections and dated cash without duplicating outstanding',()=>{
+ const value=structuredClone(snapshot);value.cash_plans=[];
+ value.postings.push({id:'second',kind:'sale',amount:10000,cost:5000,units:1,item_id:'item',party_id:'customer',created_at:'2026-11-10T12:00:00Z'});
+ value.bundles=[{id:'invoice-group',kind:'sale'}];value.bundle_lines=[{posting_id:'sale',bundle_id:'invoice-group'},{posting_id:'second',bundle_id:'invoice-group'}];
+ value.payment_dates.push({posting_id:'second',due_date:'2026-11-15',expected_date:'2026-11-20'});
+ const result=model(value);assert.equal(result.documents.length,1);assert.equal(result.documents[0].open,25000);
+ assert.equal(result.base.events.length,1);assert.equal(result.base.receipts,25000);assert.equal(result.base.events[0].route,'invoice/view/invoice-group');
+ value.payment_dates[1].expected_date='2026-11-22';const mixed=model(value);assert.equal(mixed.documents[0].mixedExpected,true);assert.equal(mixed.base.events.length,2);assert.equal(mixed.base.receipts,25000);
+ value.payment_dates=[];assert.equal(model(value).missing.length,1);
+});
+test('monthly profitability details reconcile returns and later reversals',()=>{
+ const value=structuredClone(snapshot);value.ledger_postings=structuredClone(value.postings);
+ value.ledger_postings.push({id:'reverse-sale',kind:'reversal',source_id:'sale',created_at:'2026-11-17T12:00:00Z'});
+ value.ledger_postings.push({id:'old',kind:'sale',amount:90000,cost:40000,units:2,item_id:'item',created_at:'2026-10-01T12:00:00Z'});
+ const result=model(value),rows=result.profitActivity;
+ assert.equal(rows.length,3);assert.equal(rows.reduce((sum,row)=>sum+row.amount*(row.kind==='sale'?1:-1)*row.factor,0),result.products[0].sales);
+ assert.equal(rows.reduce((sum,row)=>sum+row.cost*(row.kind==='sale'?1:-1)*row.factor,0),result.products[0].cost);
+});

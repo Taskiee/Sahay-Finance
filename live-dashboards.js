@@ -41,14 +41,26 @@ async function renderLiveDashboard(route, mode, key) {
       ["Overdue to pay", cash(amount("purchase", true))], ["Due to pay in 7 days", cash(amount("purchase", false))],
     ]) + '<div class="panel filters">' + ["collect", "pay"].map(tab => `<button data-live-tab="${tab}" aria-pressed="${liveDashboardView.tab === tab}">${tab === "collect" ? "To Collect" : "To Pay"}</button>`).join("") +
       '<label>Search party<input id="live-dashboard-search" type="search" value="' + fmt(liveDashboardView.search) + '"></label>' +
-      selectField("Filter", "dues-filter", ["All", "Overdue", "Due in 7 days", "Missing date"].map(value => [value, value]), liveDashboardView.filter) + '</div><div class="panel" id="live-dues"></div>';
-    const record = model.dues.find(row => row.id === key);
+      selectField("Filter", "dues-filter", ["All", "Overdue", "Due in 7 days", "Missing date"].map(value => [value, value]), liveDashboardView.filter) + '<button id="export-dues">Export CSV</button></div>' + (model.documents.some(row=>row.missingDue) ? '<div class="panel forecast-alert">Some open documents have no due date. ' + buttonLink(route+"/dates/"+model.documents.find(row=>row.missingDue).id,"Add due date") + '</div>' : "") + '<div class="panel" id="live-dues"></div>';
+    const record = model.documents.find(row => row.id === key || row.parts.some(part => part.id === key));
     if (mode === "dates" && record) {
-      panel = dashboardPanel("Payment dates", route, '<p>' + fmt(record.party) + ' · ' + cash(record.open) + '</p>' + formBody(
-        field("Invoice/bill due date", "due", record.due, "date") + field("Expected payment date", "expected", record.expected, "date") +
-        field("Note", "note", record.note, "text", 'maxlength="300"') + '<p>Expected dates change the cash plan. Editing them preserves the document amount and payment history.</p>', "Save dates"));
-      saveForm.action = "dates";
-      saveForm.data = values => ({ id: record.id, ...values });
+      const schedule=table(["Line","Outstanding","Invoice/bill due date","Expected date"],record.parts.map(part=>[shortRef(part.id),cash(part.open),date(part.due),date(part.expected)]));
+      if(snapshot.document_date_editing){
+        panel=dashboardPanel("Payment dates",route,'<p>'+fmt(record.party)+' � '+cash(record.open)+'</p>'+schedule+formBody(
+          (record.missingDue?field("Add missing due date","due","","date"):'')+
+          field("Expected payment date","expected",record.expected,"date")+field("Note","note",record.note,"text",'maxlength="300"')+
+          '<p>Applies to all open lines of this document. Original due dates stay as issued. A missing due date is filled only where it is absent. The expected date updates Scenario Analysis.</p>',"Save dates"));
+        saveForm.rpc=true;
+        saveForm.data=values=>({p_document:record.id,p_expected:values.expected||null,p_note:values.note,p_missing_due:values.due||null});
+      }else if(record.bundled){
+        panel=dashboardPanel("Payment dates",route,'<p>Apply Query 13 to update expected dates for this whole document.</p>'+schedule);
+      }else{
+        panel = dashboardPanel("Payment dates", route, '<p>' + fmt(record.party) + ' � ' + cash(record.open) + '</p>' + formBody(
+          field("Invoice/bill due date", "due", record.due, "date") + field("Expected payment date", "expected", record.expected, "date") +
+          field("Note", "note", record.note, "text", 'maxlength="300"') + '<p>Expected dates change the cash plan. Editing them preserves the document amount and payment history.</p>', "Save dates"));
+        saveForm.action = "dates";
+        saveForm.data = values => ({ id: record.id, ...values });
+      }
     }
   } else if (route === "stock-reordering") {
     const low = model.products.filter(item => item.units < item.minimum);
@@ -95,9 +107,14 @@ async function renderLiveDashboard(route, mode, key) {
       ])) + '</div>';
     const item = model.products.find(row => row.id === key);
     if (mode === "detail" && item) {
-      const records = snapshot.postings.filter(post => post.item_id === item.id && ["sale","sale_return"].includes(post.kind));
+      const records = model.profitActivity.filter(post => post.item_id === item.id);
       panel = dashboardPanel("Product Profit Detail", route, '<p>' + fmt(item.name) + '</p><p>' + cash(item.sales) + ' net sales − ' + cash(item.cost) + ' cost = ' + cash(item.sales-item.cost) +
-        ' gross profit this month.</p>' + records.map(row => '<p>' + buttonLink((row.kind === "sale" ? "invoice" : "sale-return") + "/view/" + row.id, shortRef(row.id)) + '</p>').join(""));
+        ' gross profit this month.</p>' + dashboardTable(['Date','Source','Net sales','Cost','Gross profit'],records.map(row=>{
+          const sign=(row.kind==='sale'?1:-1)*row.factor,sales=row.amount*sign,cost=row.cost*sign;
+          const bundle=snapshot.bundle_lines?.find(l=>l.posting_id===row.id);
+          return [date(businessDate(new Date(row.created_at))),row.factor<0?buttonLink('reports/Correction%20History','Reversal � '+shortRef(row.id)):
+            buttonLink((row.kind==='sale'?'invoice':'sale-return')+'/view/'+(row.kind==='sale'&&bundle?bundle.bundle_id:row.id),shortRef(row.id)),cash(sales),cash(cost),cash(sales-cost)];
+        })));
     }
   } else {
     const base = model.base, scenario = model.scenario;
@@ -112,7 +129,7 @@ async function renderLiveDashboard(route, mode, key) {
       '<div class="panel">' + liveForecastChart(model, liveDashboardView.weekly) +
       '<p>Solid navy · Base plan. Dashed blue · Scenario, closing at ' + cash(scenario.closing) + '.</p></div>' +
       '<div class="panel"><h2>Expected receipts and payments</h2>' + dashboardTable(["Date","Description","Source","Amount"], model.events.filter(row => row.date >= model.asOf).sort((a,b)=>a.date.localeCompare(b.date)).map(row => [
-        date(row.date) + (row.date > model.end ? " · Beyond forecast period" : ""), fmt(row.label), row.scenario ? "Scenario · "+row.source : row.source,
+        date(row.date) + (row.date > model.end ? " · Beyond forecast period" : ""), (row.route ? buttonLink(row.route,row.label) : fmt(row.label)), row.scenario ? "Scenario · "+row.source : row.source,
         (row.cents > 0 ? "+" : "") + cash(row.cents),
       ])) + '</div><div class="panel"><h2>Saved assumptions</h2>' + snapshot.cash_plans.map(row => '<p>' + fmt(row.label) + ' · ' + date(row.payment_date) +
         ' · ' + cash(row.amount) + ' ' + buttonLink(route + "/" + (row.scenario ? "scenario" : "plan") + "/" + row.id, "Edit") + ' ' +
@@ -135,14 +152,18 @@ async function renderLiveDashboard(route, mode, key) {
   function refresh(newMode = mode) { renderLiveDashboard(route, newMode, key); }
   if (route === "collections-payments") {
     const draw = () => {
-      const list = model.dues.filter(row => row.kind === (liveDashboardView.tab === "collect" ? "sale" : "purchase") &&
-        row.party.toLowerCase().includes(liveDashboardView.search.toLowerCase()) &&
-        (liveDashboardView.filter === "All" || liveDashboardView.filter === "Overdue" && row.due && row.due < model.asOf ||
-          liveDashboardView.filter === "Missing date" && !row.due ||
-          liveDashboardView.filter === "Due in 7 days" && row.due >= model.asOf && row.due <= addBusinessDays(model.asOf,7)));
-      workspace.querySelector("#live-dues").innerHTML = dashboardTable(["Party","Document","Due","Outstanding","Expected","Action"], list.map(row => [
-        fmt(row.party), linkDocument(row), date(row.due), cash(row.open), date(row.expected), buttonLink(route+"/dates/"+row.id,"Edit dates"),
+      const matchesDate=part=>liveDashboardView.filter === "All" || liveDashboardView.filter === "Overdue" && part.due && part.due < model.asOf ||
+        liveDashboardView.filter === "Missing date" && !part.due || liveDashboardView.filter === "Due in 7 days" && part.due >= model.asOf && part.due <= addBusinessDays(model.asOf,7);
+      const urgency=row=>row.parts.map(p=>p.due||'9999-12-31').sort()[0];
+      const list=model.documents.filter(row=>row.kind===(liveDashboardView.tab==='collect'?'sale':'purchase')&&row.party.toLowerCase().includes(liveDashboardView.search.toLowerCase())&&row.parts.some(matchesDate))
+        .sort((a,b)=>urgency(a).localeCompare(urgency(b))||a.party.localeCompare(b.party)||a.id.localeCompare(b.id));
+      const dueLabel=row=>row.mixedDue?'Multiple dates':date(row.due);
+      const expectedLabel=row=>row.mixedExpected?'Multiple dates':date(row.expected);
+      workspace.querySelector("#live-dues").innerHTML = '<p class="muted">One row per invoice or bill. Amounts show the full outstanding balance; date filters match any open line. Summary cards count only amounts due in their stated period.</p>'+dashboardTable(["Party","Document","Due","Outstanding","Expected","Action"], list.map(row => [
+        fmt(row.party), linkDocument(row), dueLabel(row), cash(row.open), expectedLabel(row), buttonLink(route+"/dates/"+row.id,"Edit dates"),
       ]));
+      const exportButton=workspace.querySelector('#export-dues');
+      if(exportButton)exportButton.onclick=()=>exportRows('sahay-'+liveDashboardView.tab+'-dues.csv',[["Party","Document","Due","Outstanding (INR)","Expected"],...list.map(row=>[row.party,row.id,dueLabel(row),(row.open/100).toFixed(2),expectedLabel(row)])]);
     };
     draw();
     workspace.querySelector("#live-dashboard-search").addEventListener("input", event => {liveDashboardView.search=event.target.value;draw();});
@@ -172,7 +193,8 @@ async function renderLiveDashboard(route, mode, key) {
     try {
       const data=saveForm.data(Object.fromEntries(new FormData(form)));
       if(saveForm.action==="plan") { cachedPlan ??= data.id; data.id=cachedPlan; }
-      await save(saveForm.action,data);
+      if(saveForm.rpc){const {error}=await liveAuth.client.rpc("sahay_save_document_dates",{p_entity:entity.id,...data});if(error)throw error;}
+      else await save(saveForm.action,data);
       if(current())location.hash=saveForm.destination||route;
     } catch (error) { form.querySelector("[role=alert]").textContent=error.message||"Save failed. Try again."; }
     finally {button.disabled=false;}
