@@ -224,11 +224,13 @@ const livePostingRoutes = {
 function renderLiveWorkspace(id, mode, key) {
   const show = (options = {}) => renderBooks(workspace, id, liveWorkspace, { ...options, onSnapshot: snapshot => { liveBooks = snapshot; } });
   if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
+  else if (adminRoutes.has(id)) renderLiveAdministration(id);
   else if (dashboardPages.has(id) || id === "scenario-analysis") renderLiveDashboard(id, mode, key);
   else if (id === "parties" || id === "items") show();
   else if (id === "reports") {
-    const reports = ["All Transactions", "Sale", "Purchase", "Day book", "Party Statement", "Profit And Loss"];
-    show({ report: reports.find(name => reportLink(name) === "#reports/" + mode) ?? reports[0] });
+    let name = "All Transactions";
+    try { if (mode) name = decodeURIComponent(mode); } catch {}
+    renderLiveReports(name);
   } else if (Object.hasOwn(tradeDocumentKinds, id)) {
     renderTradeDocuments(id, mode, key);
   } else if (Object.hasOwn(liveDocumentRoutes, id)) {
@@ -254,6 +256,8 @@ async function startWorkspace() {
       liveWorkspace = data.find(entity => entity.id === entityId);
       if (!liveWorkspace) { location.replace("index.html"); return; }
       liveAuth.activeEntity = liveWorkspace;
+      const preferences = await liveAuth.client.rpc("sahay_preferences", { p_entity: liveWorkspace.id });
+      if (!preferences.error) Object.assign(settings, preferences.data, { businessName: liveWorkspace.name });
       document.querySelector("#switch-workspace").hidden = data.length < 2;
       const signout = document.querySelector("#workspace-signout");
       signout.hidden = false;

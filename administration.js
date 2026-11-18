@@ -61,7 +61,12 @@ async function changeWorkspace(change) {
   try {
     const result = change();
     if (typeof result === "string") return result;
-    if (localServer) await writeWorkspace(workspaceSnapshot());
+    if (typeof liveWorkspace !== "undefined" && liveWorkspace) {
+      const { error } = await liveAuth.client.rpc("sahay_preferences", { p_entity: liveWorkspace.id, p_settings: settings });
+      if (error) throw error;
+      liveWorkspace.name = settings.businessName;
+      document.querySelector("#business-name").textContent = liveWorkspace.name;
+    } else if (localServer) await writeWorkspace(workspaceSnapshot());
     return result;
   } catch (error) {
     // Keep existing record objects attached to any open edit form after a failed save.

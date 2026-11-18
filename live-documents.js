@@ -68,7 +68,7 @@ async function renderLiveDocuments(route, mode, key) {
     workspace.innerHTML = pageTitle(definition.title, buttonLink(route, "Back to list")) +
       '<div class="panel"><h2>' + escape(record.id.slice(0, 8)) + '</h2>' +
       table(["Party", "Amount", ...(definition.party ? ["Outstanding"] : [])], [[name(record.party_id), booksMoney(record.amount), ...(definition.party ? [booksMoney(remaining)] : [])]]) +
-      '<p class="filters">' + (remaining > 0 ? actions : "") + ' <button id="print-posted-document">Print / Save PDF</button></p><h3>Linked activity</h3>' +
+      '<p class="filters">' + (remaining > 0 ? actions : "") + ' <button id="print-posted-document">Print / Save PDF</button></p><details><summary>Correct this entry</summary><p>Reverse this posting, then enter a replacement. Resolve linked payments and returns first.</p><label>Reason<input id="void-reason" minlength="3" maxlength="300"></label><button id="void-posting">Reverse posting</button><p class="error" role="alert"></p></details><h3>Linked activity</h3>' +
       table(["Reference", "Type", "Amount"], snapshot.postings.filter(row => row.source_id === record.id).map(row => [row.id.slice(0,8), postingKinds[row.kind], booksMoney(row.amount)])) + '</div>';
     workspace.querySelector("#print-posted-document").addEventListener("click", () => printSahayDocument({
       title: definition.title, reference: record.id.slice(0,8), business: entity.name, party: name(record.party_id),
@@ -76,6 +76,19 @@ async function renderLiveDocuments(route, mode, key) {
       items: [{ name: snapshot.items.find(item => item.id === record.item_id)?.name || postingKinds[record.kind],
         units: record.units || "—", price: record.units ? booksMoney(record.amount / record.units) : "—", amount: booksMoney(record.amount) }],
     }));
+    workspace.querySelector("#void-posting").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const reason = workspace.querySelector("#void-reason").value.trim();
+      const errorBox = workspace.querySelector("[role=alert]");
+      if (reason.length < 3) { errorBox.textContent = "Enter a correction reason of at least 3 characters."; return; }
+      button.disabled = true;
+      try {
+        const { error } = await liveAuth.client.rpc("sahay_void_posting", { p_entity: entity.id, p_posting: record.id, p_reason: reason });
+        if (error) throw error;
+        if (current()) location.hash = route;
+      } catch (error) { if (current()) errorBox.textContent = error.message || "Could not reverse. Try again."; }
+      finally { button.disabled = false; }
+    });
     return;
   }
   if (mode !== "new") {
@@ -111,6 +124,7 @@ async function renderLiveDocuments(route, mode, key) {
     <p>Total · <strong id="document-total">—</strong></p><p id="document-error" role="alert" class="error"></p>
     </div><div class="panel footer"><span id="document-status" role="status"></span><button class="save" id="post-document">Post ${definition.title}</button></div></form>`;
   const form = workspace.querySelector("#live-document-form");
+  if (form.elements.account) form.elements.account.value = settings.defaultAccount === "bank" ? "bank" : "cash";
   if (key && form.elements.source_id) form.elements.source_id.value = sourceRows.some(row => row.id === key) ? key : "";
   const storageKey = "sahay-pending/" + entity.id + "/" + route;
   let pending;
@@ -126,6 +140,12 @@ async function renderLiveDocuments(route, mode, key) {
     catch { workspace.querySelector("#document-total").textContent = "—"; }
   };
   form.addEventListener("input", preview);
+  if (definition.party) form.elements.item_id.addEventListener("change", () => {
+    const item = snapshot.items.find(item => item.id === form.elements.item_id.value);
+    if (definition.kind === "sale" && item?.sale_price != null) form.elements.price.value = Number(item.sale_price) / 100;
+    else if (definition.kind === "purchase" && item?.units > 0) form.elements.price.value = (Number(item.value_paise) / item.units / 100).toFixed(2);
+    preview();
+  });
   preview();
   form.addEventListener("submit", async event => {
     event.preventDefault();

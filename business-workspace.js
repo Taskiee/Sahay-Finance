@@ -120,9 +120,9 @@ function renderHome(snapshot) {
     const month = new Date();
     if (period.value === "Last Month") month.setDate(0);
     const monthKey = date => new Intl.DateTimeFormat("en-CA", {year:"numeric",month:"2-digit",timeZone:"Asia/Kolkata"}).format(date);
-    const values = snapshot ? [0, ...snapshot.postings.slice().reverse()
+    const values = snapshot ? [0, ...effectiveLedgerActivity(snapshot).slice().reverse()
       .filter(row => ["sale", "sale_return"].includes(row.kind) && (period.value === "All Time" || monthKey(new Date(row.created_at)) === monthKey(month)))
-      .map(row => (row.kind === "sale" ? row.amount : -row.amount) / 100)] : period.value === "Last Month" ? [0, 0, 0] : [0, shopClosing.sales, shopClosing.sales];
+      .map(row => (row.kind === "sale" ? row.amount : -row.amount) * row.factor / 100)] : period.value === "Last Month" ? [0, 0, 0] : [0, shopClosing.sales, shopClosing.sales];
     if (snapshot) for (let i = 1; i < values.length; i++) values[i] += values[i - 1];
     if (values.length === 1) values.push(0);
     const low = Math.min(0, ...values);

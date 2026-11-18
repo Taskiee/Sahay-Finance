@@ -17,16 +17,16 @@ const { chromium } = require(process.env.SAHAY_PLAYWRIGHT);
       const snapshot = {
         parties: [{id:"customer-test",name:"Customer A",kind:"customer"},{id:"supplier-test",name:"Supplier A",kind:"supplier"}],
         items: [{id:"item-test",name:"Item A",units:8,value_paise:80000}],
-        balances: {cash:120000,receivable:15000,payable:0,inventory:80000,sales:-40000,cogs:20000,expense:5000},
+        journal: [{posting_id:"invoice-test",account:"sales",debit_minus_credit:-60000},{posting_id:"invoice-test",account:"cogs",debit_minus_credit:30000},{posting_id:"return-test",account:"sales",debit_minus_credit:20000},{posting_id:"return-test",account:"cogs",debit_minus_credit:-10000},{posting_id:"expense-test",account:"expense",debit_minus_credit:5000}], balances: {cash:120000,receivable:15000,payable:0,inventory:80000,sales:-40000,cogs:20000,expense:5000},
         postings: [
           {id:"invoice-test",kind:"sale",party_id:"customer-test",item_id:"item-test",amount:60000,units:3,cost:30000,created_at:new Date().toISOString()},
           {id:"receipt-test",kind:"receipt",source_id:"invoice-test",party_id:"customer-test",amount:25000,units:0,created_at:new Date().toISOString()},
           {id:"return-test",kind:"sale_return",source_id:"invoice-test",party_id:"customer-test",amount:20000,units:1,created_at:new Date().toISOString()},
-          {id:"bill-test",kind:"purchase",party_id:"supplier-test",item_id:"item-test",amount:100000,units:10,cost:100000,created_at:new Date().toISOString()},
+          {id:"expense-test",kind:"expense",amount:5000,created_at:new Date().toISOString()}, {id:"bill-test",kind:"purchase",party_id:"supplier-test",item_id:"item-test",amount:100000,units:10,cost:100000,created_at:new Date().toISOString()},
         ],
       };
       liveAuth.client = { async rpc(name, params) {
-        if (name === "sahay_accounting_snapshot") return { data: snapshot };
+        if ((name === "sahay_accounting_snapshot" || name === "sahay_finance_snapshot")) return { data: snapshot };
         window.testRequests.push(params);
         await new Promise(resolve => setTimeout(resolve, 100));
         return window.testFail ? { error:{message:"Network retry test"} } : { data:"posted-test" };
@@ -84,6 +84,12 @@ const { chromium } = require(process.env.SAHAY_PLAYWRIGHT);
     await page.evaluate(() => { location.hash = "reports/Profit%20And%20Loss"; });
     await page.getByRole("cell",{name:"Net profit",exact:true}).waitFor();
     assert.ok((await page.locator("#workspace").innerText()).includes("150"));
+    await page.evaluate(()=>{location.hash="invoice/view/invoice-test";});
+    await page.locator("details").filter({has:page.getByText("Correct this entry",{exact:true})}).locator("summary").click();
+    await page.locator("#void-reason").fill("Wrong amount");
+    await page.locator("#void-posting").click();
+    await page.waitForURL(/#invoice$/);
+    assert.equal(await page.evaluate(()=>window.testRequests.at(-1).p_posting),"invoice-test");
     assert.deepEqual(errors, []);
     console.log("Browser checks passed: forms, failure retry ID, linked payments, overpayment validation, returns, purchase posting and live P&L.");
   } finally { await browser.close(); }

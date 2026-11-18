@@ -8,6 +8,14 @@ function addBusinessDays(date, days) {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+function effectiveLedgerActivity(snapshot) {
+  const ledger = snapshot.ledger_postings || snapshot.postings;
+  return ledger.map(posting => {
+    if (posting.kind !== "reversal") return { ...posting, factor: 1 };
+    const source = ledger.find(source => source.id === posting.source_id);
+    return source ? { ...source, created_at: posting.created_at, factor: -1 } : { ...posting, factor: 0 };
+  });
+}
 function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
   const remaining = posting => liveDocumentRemaining(posting, snapshot.postings);
   const dues = snapshot.postings.filter(row => ["sale", "purchase"].includes(row.kind) && remaining(row) > 0).map(row => {
@@ -43,14 +51,15 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     const date = businessDate(new Date(posting.created_at));
     return date >= monthStart && date <= asOf;
   };
+  const activity = effectiveLedgerActivity(snapshot);
   const products = snapshot.items.map(item => {
-    const posts = snapshot.postings.filter(row => row.item_id === item.id);
+    const posts = activity.filter(row => row.item_id === item.id);
     const sold = posts.filter(row => row.kind === "sale" || row.kind === "sale_return");
-    const net = (rows, field) => rows.reduce((sum, row) => sum + (row.kind === "sale" ? 1 : -1) * Number(row[field]), 0);
+    const net = (rows, field) => rows.reduce((sum, row) => sum + (row.kind === "sale" ? 1 : -1) * Number(row[field]) * row.factor, 0);
     const month = sold.filter(inMonth);
     const recent = sold.filter(row => businessDate(new Date(row.created_at)) >= addBusinessDays(asOf, -29) && businessDate(new Date(row.created_at)) <= asOf);
     const rule = snapshot.item_rules.find(rule => rule.item_id === item.id);
-    const purchases = posts.filter(row => row.kind === "purchase").sort((left, right) => right.created_at.localeCompare(left.created_at));
+    const purchases = snapshot.postings.filter(row => row.item_id === item.id && row.kind === "purchase").sort((left, right) => right.created_at.localeCompare(left.created_at));
     const unitCost = item.units > 0 ? Number(item.value_paise) / item.units : purchases.length ? purchases[0].amount / purchases[0].units : null;
     return { ...item, minimum: Number(rule?.minimum_units || 0), reorder: Number(rule?.reorder_units || 0),
       unitCost, sales: net(month, "amount"), cost: net(month, "cost"), sold: net(month, "units"), recentSold: net(recent, "units") };

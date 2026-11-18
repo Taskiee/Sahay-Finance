@@ -1,0 +1,82 @@
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History"];
+const liveReportFilters={from:"",to:"",party:""};
+function liveReportData(snapshot,name,filters=liveReportFilters){
+ const end=filters.to||"9999-12-31",start=filters.from||"0001-01-01";
+ const dated=row=>businessDate(new Date(row.created_at));
+ const ledger=snapshot.ledger_postings||snapshot.postings;
+ const effective=row=>row.kind==="reversal"?ledger.find(source=>source.id===row.source_id):row;
+ const through=ledger.filter(row=>dated(row)<=end);
+ const period=through.filter(row=>dated(row)>=start&&(!filters.party||effective(row)?.party_id===filters.party));
+ const ids=new Set(through.map(row=>row.id));
+ const balances={};
+ for(const line of snapshot.journal)if(ids.has(line.posting_id))balances[line.account]=(balances[line.account]||0)+Number(line.debit_minus_credit);
+ const nameOf=id=>snapshot.parties.find(party=>party.id===id)?.name||"—";
+ const journalFor=posting=>snapshot.journal.filter(line=>line.posting_id===posting.id);
+ const cash=booksMoney;
+ const history=rows=>({columns:["Reference","Type","Date","Party","Document amount","Status"],rows:rows.map(row=>[row.id.slice(0,8),postingKinds[row.kind]||"Reversal",dated(row),nameOf(effective(row)?.party_id),cash(row.amount),row.voided?"Reversed":"Posted"]),sources:rows.filter(row=>!row.voided&&row.kind!=="reversal")});
+ if(name==="Correction History")return {columns:["Reversal","Original","Date","Reason"],rows:(snapshot.corrections||[]).filter(row=>dated(row)>=start&&dated(row)<=end).map(row=>[row.id.slice(0,8),row.source_id.slice(0,8),dated(row),row.reason])};
+ if(name==="Sale")return history(period.filter(row=>["sale","sale_return"].includes(effective(row)?.kind)));
+ if(name==="Purchase")return history(period.filter(row=>["purchase","purchase_return"].includes(effective(row)?.kind)));
+ if(name==="Expense")return history(period.filter(row=>effective(row)?.kind==="expense"));
+ if(name==="Party Statement")return {columns:["Party","Type","Outstanding as of "+end],rows:snapshot.parties.filter(party=>!filters.party||party.id===filters.party).map(party=>[
+  party.name,party.kind,cash(through.filter(row=>effective(row)?.party_id===party.id).reduce((sum,row)=>sum+journalFor(row).filter(line=>line.account===(party.kind==="customer"?"receivable":"payable")).reduce((total,line)=>total+Number(line.debit_minus_credit)*(party.kind==="customer"?1:-1),0),0)),
+ ])};
+ if(name==="Profit And Loss"){
+  const values={};
+  const periodIds=new Set(period.map(row=>row.id));
+  for(const line of snapshot.journal)if(periodIds.has(line.posting_id))values[line.account]=(values[line.account]||0)+Number(line.debit_minus_credit);
+  const sales=-(values.sales||0),cost=values.cogs||0,expenses=values.expense||0;
+  return {columns:["Measure","Amount"],rows:[["Net sales",sales],["Cost of goods sold",cost],["Gross profit",sales-cost],["Expenses",expenses],["Net profit",sales-cost-expenses]].map(([label,value])=>[label,cash(value)])};
+ }
+ if(name==="Trial Balance Report")return {columns:["Account","Debit","Credit"],rows:[...Object.entries(balances).map(([account,total])=>[account,cash(Math.max(total,0)),cash(Math.max(-total,0))]),
+  ["Total",cash(Object.values(balances).reduce((sum,value)=>sum+Math.max(value,0),0)),cash(Object.values(balances).reduce((sum,value)=>sum+Math.max(-value,0),0))]]};
+ if(name==="Balance Sheet"){
+  const assets=(balances.cash||0)+(balances.bank||0)+(balances.receivable||0)+(balances.inventory||0);
+  const profit=-(balances.sales||0)-(balances.cogs||0)-(balances.expense||0);
+  const liabilities=-(balances.payable||0),equity=-(balances.equity||0);
+  return {columns:["Measure","Amount"],rows:[["Cash",balances.cash||0],["Bank",balances.bank||0],["Receivables",balances.receivable||0],["Inventory",balances.inventory||0],
+    ["Total assets",assets],["Payables",liabilities],["Opening equity",equity],["Retained profit",profit],["Liabilities + equity + profit",liabilities+equity+profit]].map(([label,value])=>[label,cash(value)])};
+ }
+ if(name==="Stock summary")return {columns:["Item","Quantity as of "+end,"Carrying value"],rows:snapshot.items.map(item=>{
+  const activity=through.filter(row=>effective(row)?.item_id===item.id);
+  const units=activity.reduce((sum,row)=>{const source=effective(row);return sum+(["purchase","sale_return"].includes(source.kind)?Number(source.units):-Number(source.units))*(row.kind==="reversal"?-1:1);},0);
+  const value=activity.reduce((sum,row)=>sum+journalFor(row).filter(line=>line.account==="inventory").reduce((total,line)=>total+Number(line.debit_minus_credit),0),0);
+  return [item.name,units,cash(value)];
+ })};
+ if(name==="Day book"||name==="Cash flow"||name==="Bank Statement"){
+  const rows=period.filter(row=>journalFor(row).some(line=>name==="Bank Statement"?line.account==="bank":["cash","bank"].includes(line.account)));
+  return {columns:["Reference","Activity","Date","Cash movement","Bank movement"],rows:rows.map(row=>{
+   const lines=journalFor(row),value=account=>lines.filter(line=>line.account===account).reduce((sum,line)=>sum+Number(line.debit_minus_credit),0);
+   return [row.id.slice(0,8),postingKinds[row.kind]||"Reversal",dated(row),cash(value("cash")),cash(value("bank"))];
+  }),sources:rows};
+ }
+ return history(period);
+}
+async function renderLiveReports(requested){
+ const name=liveReportNames.includes(requested)?requested:"All Transactions";
+ const entity=liveWorkspace,hash=location.hash;
+ workspace.innerHTML='<div class="panel">Loading report…</div>';
+ const {data:snapshot,error}=await liveAuth.client.rpc("sahay_finance_snapshot",{p_entity:entity.id});
+ if(location.hash!==hash||liveWorkspace?.id!==entity.id)return;
+ if(error){workspace.innerHTML='<div class="panel">Reports are unavailable. Apply Query 9, then reload.</div>';return;}
+ liveBooks=snapshot;
+ workspace.innerHTML='<div class="report-layout"><nav class="catalogue" aria-label="Reports">'+liveReportNames.map(label=>'<a href="'+reportLink(label)+'" '+(label===name?'aria-current="page"':"")+'>'+label+'</a>').join("")+
+  '</nav><div><div class="panel title"><h1>'+escape(name)+'</h1><button id="live-report-export">Export CSV</button></div>'+
+  '<div class="panel filters"><label>From<input id="report-from" type="date" value="'+liveReportFilters.from+'"></label><label>Through<input id="report-to" type="date" value="'+liveReportFilters.to+'"></label>'+
+  selectField("Party","report-party",[["","All parties"],...snapshot.parties.map(party=>[party.id,party.name])],liveReportFilters.party)+'</div>'+
+  '<div class="panel" id="live-report-data"></div><p class="muted">Balance Sheet, Trial Balance, Party Statement and Stock Summary show balances through the end date. Other reports use the selected date range.</p></div></div>';
+ let report;
+ const draw=()=>{
+  if(liveReportFilters.from&&liveReportFilters.to&&liveReportFilters.from>liveReportFilters.to){report=null;workspace.querySelector("#live-report-data").textContent="The start date must be on or before the end date.";return;}
+  report=liveReportData(snapshot,name);
+  workspace.querySelector("#live-report-data").innerHTML=table(report.columns,report.rows);
+  if(report.sources?.length)workspace.querySelector("#live-report-data").innerHTML+='<details><summary>Open source records</summary>'+
+   report.sources.map(row=>{
+    const route=Object.keys(liveDocumentRoutes).find(route=>liveDocumentRoutes[route].kind===row.kind);
+    return route?'<p>'+buttonLink(route+"/view/"+row.id,row.id.slice(0,8)+" · "+postingKinds[row.kind])+'</p>':"";
+   }).join("")+'</details>';
+ };
+ draw();
+ for(const [selector,key]of [["#report-from","from"],["#report-to","to"],['[name="report-party"]',"party"]])workspace.querySelector(selector).addEventListener("change",event=>{liveReportFilters[key]=event.target.value;draw();});
+ workspace.querySelector("#live-report-export").addEventListener("click",()=>{if(report)exportRows("sahay-"+name.toLowerCase().replaceAll(" ","-")+".csv",[report.columns,...report.rows]);});
+}

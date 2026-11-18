@@ -6,6 +6,12 @@ Run Query 8 after Query 7 to enable saved quotations, proforma invoices, sales o
 
 Trade documents currently contain one item with tax-free amounts. A saved delivery challan does not change stock. Its invoice posts the stock movement.
 
+Run Query 9 after Query 8 for business preferences, master edits, CSV imports, exports, extended financial reports and traceable reversals. Run Query 9.1 afterwards for backup restoration. Restore creates a separate business and checks ledger and stock consistency before saving. Existing backups without the additional fields receive defaults.
+
+Use Export & Verify Data to download parties and items or check journal and stock totals. CSV imports require name,type columns and a preview before saving. Type is item, customer or supplier. Set an item's saved sale price under Items → Edit a saved item before using bulk price updates.
+
+To correct a posting, open its details and expand Correct this entry. Provide a reason and select Reverse posting. Reverse linked payments and returns first. Then enter the replacement through the normal form. Correction History preserves the original reference and reason. Historical reports use posting dates for reversals.
+
 ## Review on the deployed app
 
 1. Sign in and select the sample business. Check the Home balances.

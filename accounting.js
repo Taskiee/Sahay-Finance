@@ -106,6 +106,26 @@ async function renderBooks(container, route, entity, config = {}) {
       history(postings.filter(row => kindsShown.includes(row.kind)));
   }
   const form = container.querySelector("#books-form");
+  let editingMaster = null;
+  if (master) {
+    container.insertAdjacentHTML("beforeend", '<details><summary>Edit a saved ' + (isParty ? 'party' : 'item') +
+      '</summary><div class="filters">' + (isParty ? parties : items).map(row =>
+        '<button type="button" data-edit-master="' + row.id + '">' + escape(row.name) + '</button>').join("") + '</div></details>');
+    for (const button of container.querySelectorAll("[data-edit-master]")) button.addEventListener("click", () => {
+      editingMaster = (isParty ? parties : items).find(row => row.id === button.dataset.editMaster);
+      form.elements.name.value = editingMaster.name;
+      if (isParty) { form.elements.kind.value = editingMaster.kind; form.elements.kind.disabled = true; }
+      form.querySelector(".master-details")?.remove();
+      const details = isParty ? [["Phone", "phone", editingMaster.details?.phone], ["Email", "email", editingMaster.details?.email],
+        ["GSTIN", "gstin", editingMaster.details?.gstin], ["Address", "address", editingMaster.details?.address]]
+        : [["Sale price (INR)", "sale_price", editingMaster.sale_price == null ? "" : Number(editingMaster.sale_price) / 100]];
+      form.insertAdjacentHTML("afterbegin", '<div class="master-details field-grid">' + details.map(([label,name,value]) =>
+        '<label>' + label + '<input name="' + name + '" value="' + escape(value ?? "") + '" ' +
+        (name === "sale_price" ? 'type="number" min="0" step="0.01"' : 'maxlength="300"') + '></label>').join("") + '</div>');
+      form.querySelector("button").textContent = "Save changes";
+      form.elements.name.focus();
+    });
+  }
   let request = null;
   if (!master) {
     const updateFields = () => {
@@ -137,7 +157,11 @@ async function renderBooks(container, route, entity, config = {}) {
     button.disabled = true;
     status.textContent = "";
     try {
-      if (master) await rpc("sahay_add_master", { p_type: isParty ? "party" : "item", p_name: data.name, p_kind: data.kind ?? null });
+      if (master && editingMaster) {
+        const fields = isParty ? { phone: data.phone, email: data.email, gstin: data.gstin, address: data.address }
+          : { sale_price: data.sale_price === "" ? "" : Math.round(Number(data.sale_price) * 100) };
+        await rpc("sahay_edit_master", { p_type: isParty ? "party" : "item", p_id: editingMaster.id, p_name: data.name, p_fields: fields });
+      } else if (master) await rpc("sahay_add_master", { p_type: isParty ? "party" : "item", p_name: data.name, p_kind: data.kind ?? null });
       else {
         const payload = { ...data, amount: Math.round(Number(data.amount) * 100), units: Number(data.units || 0) };
         const signature = JSON.stringify(payload);

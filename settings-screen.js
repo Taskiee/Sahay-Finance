@@ -142,7 +142,7 @@ function renderSettings(requested) {
         else settings.options[prefix + control.name] = control.type === "checkbox" ? control.checked : control.value;
       }
     });
-    form.querySelector("[role=status]").textContent = result || (localServer ? "Settings saved." : "Settings saved for this session.");
+    form.querySelector("[role=status]").textContent = result || (localServer || typeof liveWorkspace !== "undefined" && liveWorkspace ? "Settings saved." : "Settings saved for this session.");
   });
 }
 
