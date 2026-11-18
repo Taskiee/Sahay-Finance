@@ -12,6 +12,8 @@ Use Export & Verify Data to download parties and items or check journal and stoc
 
 To correct a posting, open its details and expand Correct this entry. Provide a reason and select Reverse posting. Reverse linked payments and returns first. Then enter the replacement through the normal form. Correction History preserves the original reference and reason. Historical reports use posting dates for reversals.
 
+Run Query 10 after Query 9.1 to enable staff and accountant access. Open Utilities → Staff Access or Accountant Access as the owner. Save the intended person's email and role, then share the website link manually. The person signs up, verifies their email and signs in using that address. Pending invitations expire after seven days. Staff can record transactions and maintain business records. Accountants can read records, reports and exports. Only owners can manage access, change business settings, create sample businesses or restore backups. Removing access takes effect on subsequent requests.
+
 ## Review on the deployed app
 
 1. Sign in and select the sample business. Check the Home balances.

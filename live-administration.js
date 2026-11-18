@@ -18,6 +18,7 @@ function parseSahayCsv(text) {
 }
 
 async function renderLiveAdministration(route) {
+  if (route === "accountant-access" || route === "track-salesmen") return renderAccessManagement(route);
   const entity=liveWorkspace,hash=location.hash;
   const current=()=>liveWorkspace?.id===entity.id&&location.hash===hash;
   const panel=(title,body)=>{workspace.innerHTML=pageTitle(title)+'<div class="panel">'+body+'<p role="status" id="live-admin-status"></p></div>';};

@@ -199,7 +199,9 @@ function render() {
   const [requested, mode, key] = location.hash.slice(1).split("/");
   const id = requested === "reports" || screensById.has(requested) || businessRoutes.has(requested) || adminRoutes.has(requested) || dashboardPages.has(requested) ? requested : "home";
   document.querySelector(".app").classList.toggle("settings-open", id === "settings");
-  document.querySelector("#business-name").textContent = liveWorkspace?.name ?? settings.businessName;
+  document.querySelector("#business-name").textContent = liveWorkspace
+    ? liveWorkspace.name + (liveWorkspace.role === "Accountant" ? " · Accountant (read only)" : liveWorkspace.role === "Staff" ? " · Staff" : "")
+    : settings.businessName;
   setSahayChatContext(id);
   renderNavigation(id);
   if (liveWorkspace) { renderLiveWorkspace(id, mode, key); return; }

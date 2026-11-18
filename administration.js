@@ -4,7 +4,7 @@ const utilityScreens = [
   ["accountant-access", "Accountant Access"],
   ["bulk-items", "Update Items In Bulk", true],
   ["import-parties", "Import Parties"],
-  ["track-salesmen", "Track Your Salesmen", true],
+  ["track-salesmen", "Staff Access"],
   ["data-tools", "Export & Verify Data"],
 ];
 const adminRoutes = new Set(["sync", "share", "backup", "settings", ...utilityScreens.map(([route]) => route)]);
