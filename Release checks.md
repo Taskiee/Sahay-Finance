@@ -1,0 +1,21 @@
+# Phase 3 and 4 release checks
+
+Run Query 7 in Supabase, followed by Query 7.1 to populate planning inputs for the fictional Sahay Sample Retail Shop. Query 7.1 preserves planning records that already exist.
+
+## Review on the deployed app
+
+1. Sign in and select the sample business. Check the Home balances.
+2. Open Dashboard → Collections & Payments. Open the customer document, then save an expected payment date. Refresh to confirm it remains saved.
+3. Open Stock & Reordering. Set stock thresholds, then review a reorder and test it in Scenario Analysis.
+4. On Scenario Analysis, compare the base and scenario balances. Switch between 30 days and 13 weeks. Edit or remove a saved assumption.
+5. Open Profitability and inspect the supporting sale and return records.
+6. Ask Sahay about cash, profit, collections or the forecast. Compare its figures to the source dashboard.
+7. Sign out, sign in again and verify the workspace is correct. Repeat with a second account and confirm that a workspace ID from the first account cannot be opened.
+
+Forecasts use open documents, entered payment dates and saved owner assumptions. Missing dates and past expected dates are shown for review. Profitability covers the current calendar month. Reorder unit costs use the current carrying cost or last purchase cost if stock is empty.
+
+## Checks performed locally
+
+PostgreSQL migrations and rollback tests cover posting, allocation, stock limits, cash balances, returns, setup retries, planning persistence, and cross-workspace denial. Browser tests cover linked transaction forms, failed saves, retry IDs, dashboard navigation, reorder scenarios, 13-week forecasts, Ask Sahay and mobile width.
+
+Live email delivery, deployed account permissions and saved data require verification after the Supabase migration is applied. Ask Sahay uses predefined calculations and responses. File analysis, external messaging and trained ML forecasting require further implementation and provider configuration.

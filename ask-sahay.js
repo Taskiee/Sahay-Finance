@@ -14,10 +14,32 @@ const sahayButton = document.querySelector("#ask-sahay");
 function sahayAnswer(question) {
   if (typeof liveWorkspace !== "undefined" && liveWorkspace) {
     if (!liveBooks) return { text: "Open Home to load this business’s posted balances.", links: [] };
+    const query = question.toLowerCase();
+    const snapshot = liveBooks.payment_dates ? liveBooks : null;
+    const model = snapshot ? liveDashboardModel(snapshot, businessDate(), liveDashboardView.horizon) : null;
+    if (/short|forecast|scenario|projected/.test(query)) {
+      if (!model) return { text: "Open Scenario Analysis to load payment dates and planning assumptions.", links: [{label:"Open Scenario Analysis",route:"scenario-analysis"}] };
+      const plan = /scenario/.test(query) ? model.scenario : model.base;
+      const drivers = plan.shortfall ? plan.events.filter(event => event.date === plan.shortfall.date).map(event => event.label + " (" + booksMoney(event.cents) + ")").join(", ") : "";
+      return { text: (plan.shortfall ? "The projected balance first falls to " + booksMoney(plan.shortfall.balance) + " on " + forecastDate(plan.shortfall.date) + ". That day includes " + drivers + ". "
+        : "There is no projected shortfall in the dated plan. ") + "The closing balance is " + booksMoney(plan.closing) + ". " +
+        (model.missing.length || model.overdue.length ? "Some open documents need updated payment dates. " : "") + "These results depend on entered dates and owner assumptions.",
+        links: [{label:"Review cash plan and source entries",route:"scenario-analysis"},{label:"Review collection and payment dates",route:"collections-payments"}] };
+    }
+    if (/reorder|stock/.test(query)) return { text: model ? model.products.filter(item=>item.units<item.minimum).length + " items are below their saved minimum stock. Review quantities and unit costs before adding a purchase scenario." : "Open Stock & Reordering to review stock thresholds and costs.", links:[{label:"Review reorders",route:"stock-reordering"}] };
+    if (/collect|overdue|follow up|attention/.test(query)) {
+      const overdue = model?.dues.filter(row=>row.kind==="sale"&&row.due&&row.due<model.asOf) || [];
+      return {text:model ? (overdue.length ? "Overdue customers: "+overdue.map(row=>row.party+" ("+booksMoney(row.open)+")").join(", ")+". " : "No customer invoices with a known due date are overdue. ") +
+        model.missing.length+" open documents have no payment date." : "Open Collections & Payments to load due dates and outstanding documents.",
+        links:[{label:"Review collections",route:"collections-payments"}]};
+    }
     const balances = liveBooks.balances;
     if (/profit|margin/.test(question.toLowerCase())) return {
-      text: "Net profit on posted records is " + booksMoney(-Number(balances.sales || 0) - Number(balances.cogs || 0) - Number(balances.expense || 0)) + ".",
-      links: [{ label: "Open Profit & Loss", route: "reports/Profit%20And%20Loss" }],
+      text: model && /product|item/.test(query) ? (() => {
+        const item = [...model.products].sort((a,b)=>(b.sales-b.cost)-(a.sales-a.cost))[0];
+        return item ? item.name + " has " + booksMoney(item.sales-item.cost) + " gross profit this calendar month, from " + booksMoney(item.sales) + " net sales and " + booksMoney(item.cost) + " posted cost." : "There are no posted products to compare.";
+      })() : "Net profit on all posted records is " + booksMoney(-Number(balances.sales || 0) - Number(balances.cogs || 0) - Number(balances.expense || 0)) + ".",
+      links: [{ label: "Open Profitability", route: "profitability" }, { label: "Open Profit & Loss", route: "reports/Profit%20And%20Loss" }],
     };
     if (/cash|owe|dues|balance/.test(question.toLowerCase())) return {
       text: `Posted cash is ${booksMoney(balances.cash)}, bank is ${booksMoney(balances.bank)}, customer dues are ${booksMoney(balances.receivable)}, and supplier dues are ${booksMoney(-Number(balances.payable || 0))}.`,
