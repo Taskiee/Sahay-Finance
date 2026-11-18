@@ -229,6 +229,8 @@ function renderLiveWorkspace(id, mode, key) {
   else if (id === "reports") {
     const reports = ["All Transactions", "Sale", "Purchase", "Day book", "Party Statement", "Profit And Loss"];
     show({ report: reports.find(name => reportLink(name) === "#reports/" + mode) ?? reports[0] });
+  } else if (Object.hasOwn(tradeDocumentKinds, id)) {
+    renderTradeDocuments(id, mode, key);
   } else if (Object.hasOwn(liveDocumentRoutes, id)) {
     renderLiveDocuments(id, mode, key);
   } else if (Object.hasOwn(livePostingRoutes, id)) {

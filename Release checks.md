@@ -2,6 +2,10 @@
 
 Run Query 7 in Supabase, followed by Query 7.1 to populate planning inputs for the fictional Sahay Sample Retail Shop. Query 7.1 preserves planning records that already exist.
 
+Run Query 8 after Query 7 to enable saved quotations, proforma invoices, sales orders, delivery challans and purchase orders. Test quotation → sales order → invoice and purchase order → bill. A successful conversion opens the created document, and repeating it returns the same result. Print / Save PDF opens the browser print dialog.
+
+Trade documents currently contain one item with tax-free amounts. A saved delivery challan does not change stock. Its invoice posts the stock movement.
+
 ## Review on the deployed app
 
 1. Sign in and select the sample business. Check the Home balances.

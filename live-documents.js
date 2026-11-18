@@ -68,8 +68,14 @@ async function renderLiveDocuments(route, mode, key) {
     workspace.innerHTML = pageTitle(definition.title, buttonLink(route, "Back to list")) +
       '<div class="panel"><h2>' + escape(record.id.slice(0, 8)) + '</h2>' +
       table(["Party", "Amount", ...(definition.party ? ["Outstanding"] : [])], [[name(record.party_id), booksMoney(record.amount), ...(definition.party ? [booksMoney(remaining)] : [])]]) +
-      '<p class="filters">' + (remaining > 0 ? actions : "") + '</p><h3>Linked activity</h3>' +
+      '<p class="filters">' + (remaining > 0 ? actions : "") + ' <button id="print-posted-document">Print / Save PDF</button></p><h3>Linked activity</h3>' +
       table(["Reference", "Type", "Amount"], snapshot.postings.filter(row => row.source_id === record.id).map(row => [row.id.slice(0,8), postingKinds[row.kind], booksMoney(row.amount)])) + '</div>';
+    workspace.querySelector("#print-posted-document").addEventListener("click", () => printSahayDocument({
+      title: definition.title, reference: record.id.slice(0,8), business: entity.name, party: name(record.party_id),
+      date: new Date(record.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }), total: record.amount,
+      items: [{ name: snapshot.items.find(item => item.id === record.item_id)?.name || postingKinds[record.kind],
+        units: record.units || "—", price: record.units ? booksMoney(record.amount / record.units) : "—", amount: booksMoney(record.amount) }],
+    }));
     return;
   }
   if (mode !== "new") {
