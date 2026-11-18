@@ -46,7 +46,7 @@ function renderSettings(requested) {
       body = `<div class="setting-preview-layout"><div>
         <div class="setting-tabs"><button type="button" data-printer="Regular Printer">Regular Printer</button><button type="button" data-printer="Thermal Printer">Thermal Printer</button></div>
         <input type="hidden" name="Printer mode" value="${escape(value("Printer mode", "Regular Printer"))}">
-        <div id="regular-print">${group("Change Layout / Change Colors", select("Invoice theme", ["Tally Theme", "Landscape Theme 1", "Landscape Theme 2", "GST Theme 1"])
+        <div id="regular-print">${group("Change Layout / Change Colors", select("Invoice theme", ["Classic Theme", "Landscape Theme 1", "Landscape Theme 2", "GST Theme 1"])
           + select("Invoice accent", ["Gray", "Blue", "Green"]))}
         ${group("Print Company Info / Header", checks([["Make Regular Printer Default", true], ["Print repeat header in all pages", true], ["Company Name", true], ["Company Logo", true]])
           + input("Company name on invoice", settings.businessName) + input("Address") + input("Email", "", "email") + input("Phone Number", "", "tel") + input("GSTIN on Sale")
@@ -89,7 +89,7 @@ function renderSettings(requested) {
       break;
     case "item":
       body = group("Item Settings", check("Enable Item", true) + select("What do you sell?", ["Product/Service", "Product", "Service"])
-        + checks(["Barcode Scan", ["Stock Maintenance", true], ["Manufacturing", false, true], ["Show Low Stock Dialog", true], ["Items Unit", true],
+        + checks([["Stock Maintenance", true], ["Manufacturing", false, true], ["Show Low Stock Dialog", true], ["Items Unit", true],
           "Default Unit", ["Item Category", true], "Party Wise Item Rate", "Description", ["Item wise Tax", true], ["Item wise Discount", true], "Update Sale Price from Transaction"])
         + input("Quantity decimal places", "2", "number", 'min="0" max="4"') + check("Wholesale Price"))
         + group("Additional Item Fields", '<h3>MRP / Price</h3>' + checks(["MRP", "Calculate Tax based on MRP"])

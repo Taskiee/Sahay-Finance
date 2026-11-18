@@ -2,12 +2,9 @@ const utilityScreens = [
   ["utilities", "Import Items"],
   ["business-setup", "Set Up My Business"],
   ["accountant-access", "Accountant Access"],
-  ["barcode-generator", "Barcode Generator", true],
   ["bulk-items", "Update Items In Bulk", true],
-  ["import-tally", "Import From Tally", true],
   ["import-parties", "Import Parties"],
   ["track-salesmen", "Track Your Salesmen", true],
-  ["export-tally", "Exports To Tally", true],
   ["data-tools", "Export & Verify Data"],
 ];
 const adminRoutes = new Set(["sync", "share", "backup", "settings", ...utilityScreens.map(([route]) => route)]);
@@ -102,14 +99,12 @@ function exportRows(name, rows) {
 
 function renderImportItems(mode) {
   const methods = {
-    barcode: ["Import From Barcode", "Look up item details by scanning a standard barcode."],
     excel: ["Import From Excel", "Import item data from Excel files on your computer."],
     library: ["Import From Vyapar Library", "Browse the item catalogue."],
   };
   if (Object.hasOwn(methods, mode)) {
     const [title] = methods[mode];
     const detail = {
-      barcode: "Barcode lookup requires a product catalogue connection.",
       excel: "Excel file upload and column mapping are pending.",
       library: "The Vyapar item catalogue is unavailable in Sahay.",
     }[mode];
@@ -118,21 +113,20 @@ function renderImportItems(mode) {
     return;
   }
   const illustrations = {
-    barcode: '<path fill="#3998ed" d="m25 36 34-19 35 19v40L59 95 25 76z"/><path d="m59 94 1-39 34-19M26 37l33 18" fill="none" stroke="#246fc4" stroke-width="3"/><path d="m40 45 35-20 10 6-35 21v14l-10-6z" fill="#fff"/><rect x="64" y="66" width="42" height="29" rx="4" fill="#fff"/><path d="M70 72v16m4-16v16m6-16v16m4-16v16m6-16v16m4-16v16m6-16v16" stroke="#3998ed" stroke-width="2"/>',
     excel: '<rect x="64" y="27" width="35" height="67" rx="3" fill="#fff"/><path d="M77 38h13m-13 9h13m-13 9h13m-13 9h13m-13 9h13m-13 9h13" stroke="#c5d3dd" stroke-width="3"/><path d="m24 31 54-12v84L24 91z" fill="#3998ed"/><path d="m43 49 17 22m0-22L43 71" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   };
   function option(key) {
     const [title, description] = methods[key];
     return `<label class="import-option import-option--${key}">
-      <input type="radio" name="method" value="${key}" ${key === "barcode" ? "checked" : ""}>
-      ${key === "barcode" ? '<span class="import-recommended">Recommended</span>' : ""}
+      <input type="radio" name="method" value="${key}" ${key === "excel" ? "checked" : ""}>
+      ${key === "excel" ? '<span class="import-recommended">Recommended</span>' : ""}
       ${illustrations[key] ? `<svg viewBox="0 0 120 120" class="import-illustration" aria-hidden="true"><circle cx="60" cy="60" r="60" fill="#c7e1f5"/>${illustrations[key]}</svg>` : ""}
       <span class="import-option-copy"><strong>${title}</strong><span>${description}</span></span>
     </label>`;
   }
   workspace.innerHTML = pageTitle("Import Items") + `<form class="import-form" id="import-method">
     <fieldset class="import-methods"><legend>Select Import Method</legend>
-      <div class="import-grid">${option("barcode")}${option("excel")}</div>
+      <div class="import-grid">${option("excel")}</div>
       <div class="import-divider" aria-hidden="true">OR</div>
       ${option("library")}
     </fieldset><div class="import-footer"><button class="primary">Continue</button></div>
