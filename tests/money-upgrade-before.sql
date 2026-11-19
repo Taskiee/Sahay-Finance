@@ -1,0 +1,11 @@
+insert into auth.users values('00000000-0000-0000-0000-000000000096',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000096',false);
+select public.sahay_initial_setup('Upgrade','Upgrade','','Trading / Distribution','1 April');
+do $$declare e uuid;p uuid;begin select id into e from sahay.entities where name='Upgrade';
+ perform public.sahay_post(e,gen_random_uuid(),'{"kind":"opening","amount":7000,"account":"bank"}');
+ perform public.sahay_post(e,gen_random_uuid(),'{"kind":"opening","amount":1000,"account":"cash"}');
+ perform public.sahay_post(e,gen_random_uuid(),'{"kind":"transfer","amount":500,"account":"cash"}');
+ p:=public.sahay_post(e,gen_random_uuid(),'{"kind":"expense","amount":1000,"account":"bank"}');
+ perform public.sahay_void_posting(e,p,'Undo sample expense');end $$;
+create table public.upgrade_backup(data jsonb);
+insert into public.upgrade_backup select public.sahay_backup(id) from sahay.entities where name='Upgrade';

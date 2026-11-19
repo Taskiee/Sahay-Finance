@@ -36,3 +36,12 @@ test('refund report separates full return value from credit and money, including
  assert.equal(report.rows[0][4],'80');assert.equal(report.rows[0][5],'60');assert.equal(report.rows[0][6],'20');assert.equal(report.rows[0][7],'cash');
  assert.equal(report.rows[1][4],'-80');assert.equal(report.rows[1][5],'-60');assert.equal(report.rows[1][6],'-20');
 });
+
+test('balance sheet includes loan principal as a liability and interest as an expense',()=>{
+ context.snapshot={parties:[],items:[],postings:[],ledger_postings:[{id:'draw',kind:'loan_draw',amount:100000,created_at:'2026-11-19T00:00:00Z'},{id:'repay',kind:'loan_repayment',amount:11000,created_at:'2026-11-19T01:00:00Z'}],journal:[
+  {posting_id:'draw',account:'bank',debit_minus_credit:100000},{posting_id:'draw',account:'loan_liability',debit_minus_credit:-100000},
+  {posting_id:'repay',account:'loan_liability',debit_minus_credit:10000},{posting_id:'repay',account:'expense',debit_minus_credit:1000},{posting_id:'repay',account:'bank',debit_minus_credit:-11000}],
+  loans:[{id:'loan',name:'Business loan'}],loan_entries:[{posting_id:'draw',loan_id:'loan',principal_delta:100000,interest:0},{posting_id:'repay',loan_id:'loan',principal_delta:-10000,interest:1000}]};
+ const sheet=vm.runInContext('liveReportData(snapshot,"Balance Sheet",{to:"2026-11-30"})',context);assert.equal(sheet.rows.find(r=>r[0]==='Loan principal')[1],'900');assert.equal(sheet.rows.find(r=>r[0]==='Total assets')[1],'890');assert.equal(sheet.rows.at(-1)[1],'890');
+ const profit=vm.runInContext('liveReportData(snapshot,"Profit And Loss",{from:"2026-11-01",to:"2026-11-30"})',context);assert.equal(profit.rows.at(-1)[1],'-10');
+});

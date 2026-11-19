@@ -1,4 +1,5 @@
 const postingKinds = {
+  account_transfer: "Account transfer", loan_draw: "Loan funding", loan_repayment: "Loan repayment",
   opening: "Opening funds", purchase: "Purchase bill", sale: "Sales invoice",
   receipt: "Customer receipt", payment: "Supplier payment", expense: "Expense",
   transfer: "Cash / bank transfer", sale_return: "Sales return", purchase_return: "Purchase return",

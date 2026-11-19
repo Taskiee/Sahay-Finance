@@ -25,10 +25,10 @@ async function renderMultiDocuments(route, mode, key) {
       (origin ? '<p>Created from '+buttonLink(origin.kind+'/view/'+origin.document_id,tradeDocumentKinds[origin.kind].title+' · '+origin.document_id.slice(0,8))+'</p>' : '') +
       dashboardTable(['Item','Quantity','Price/unit','Original amount','Outstanding','Action'],rows.map(p => [escape(itemName(p.item_id)),p.units,booksMoney(p.amount/p.units),booksMoney(p.amount),p.voided?'Reversed':booksMoney(liveDocumentRemaining(p,snapshot.postings)),buttonLink(route+'/view/'+p.id,'View line / correct') + (!p.voided && liveReturnableUnits(p,snapshot.postings)>0 && (snapshot.refund_returns || liveDocumentRemaining(p,snapshot.postings)>0)?' '+buttonLink((route==='invoice'?'sale-return':'purchase-return')+'/new/'+p.id,'Return'):'')])) +
       '<p>Original total · <strong>'+booksMoney(total(rows))+'</strong> · Outstanding · <strong>'+booksMoney(due)+'</strong></p><button id="print-bundle">Print / Save PDF</button>' +
-      (due>0?'<form id="bundle-payment"><h3>Record '+(route==='invoice'?'collection':'payment')+'</h3><p>Applied to open lines in order.</p><div class="field-grid"><label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" max="'+due/100+'" required></label><label>Payment type<select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label></div><button class="save">Record payment</button><p role="alert" class="error"></p></form>':'')+'</div>';
+      (due>0?'<form id="bundle-payment"><h3>Record '+(route==='invoice'?'collection':'payment')+'</h3><p>Applied to open lines in order.</p><div class="field-grid"><label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" max="'+due/100+'" required></label><label>Payment type<select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label>'+moneyAccountField(snapshot)+'</div><button class="save">Record payment</button><p role="alert" class="error"></p></form>':'')+'</div>';
     workspace.querySelector('#print-bundle').onclick = () => printSahayDocument({title:definition.title,reference:key.slice(0,8),business:entity.name,party:partyName(bundle.party_id),date:new Date(bundle.created_at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}),total:total(rows),items:rows.map(p=>({name:itemName(p.item_id)+(p.voided?' (reversed)':''),units:p.units,price:booksMoney(p.amount/p.units),amount:booksMoney(p.amount)}))});
     const payment = workspace.querySelector('#bundle-payment');
-    if (payment) connectBundleSubmit(payment,'sahay_pay_bundle',entity,route,{ id:key },() => ({id:key,amount:Math.round(Number(payment.elements.amount.value)*100),account:payment.elements.account.value}),current,() => renderMultiDocuments(route,mode,key));
+    if (payment) connectBundleSubmit(payment,'sahay_pay_bundle',entity,route,{ id:key },() => ({id:key,amount:Math.round(Number(payment.elements.amount.value)*100),account:payment.elements.account.value,...moneyAccountChoice(snapshot,payment.elements.account.value,payment.elements.account_id?.value)}),current,() => renderMultiDocuments(route,mode,key),() => Object.fromEntries(new FormData(payment)));
     return;
   }
   if (mode !== 'new') {
@@ -64,6 +64,7 @@ async function renderMultiDocuments(route, mode, key) {
 function connectBundleSubmit(form,rpc,entity,route,context,read,current,success,readDraft,storageKey) {
   storageKey=storageKey||'sahay-bundle-payment/'+entity.id+'/'+context.id;
   let pending;try{pending=JSON.parse(sessionStorage.getItem(storageKey));}catch{}
+  if(pending?.draft)for(const [name,value] of Object.entries(pending.draft))if(form.elements.namedItem(name))form.elements.namedItem(name).value=value;
   form.addEventListener('submit',async event=>{
     event.preventDefault();const button=form.querySelector('button.save');if(button.disabled)return;
     const errorBox=form.querySelector('[role=alert]');let payload;

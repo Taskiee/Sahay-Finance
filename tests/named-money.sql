@@ -1,0 +1,31 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Named payments','Named payments','','Trading / Distribution','1 April');
+do $$
+declare e uuid; other uuid; a uuid;b uuid;c uuid;s uuid;i uuid;purchase uuid:=gen_random_uuid();sale uuid:=gen_random_uuid();r jsonb;before_state jsonb;post uuid;loan uuid;inst uuid;funding uuid;
+begin
+ select id into e from sahay.entities where name='Named payments';r:=public.sahay_money(e,gen_random_uuid(),'account','{"name":"A"}');a:=(r->>'id')::uuid;
+ r:=public.sahay_money(e,gen_random_uuid(),'account','{"name":"B","opening":5000}');b:=(r->>'id')::uuid;
+ c:=public.sahay_add_master(e,'party','Customer','customer');s:=public.sahay_add_master(e,'party','Supplier','supplier');i:=public.sahay_add_master(e,'item','Item');
+ perform public.sahay_post_bundle(e,purchase,jsonb_build_object('kind','purchase','party_id',s,'lines',jsonb_build_array(jsonb_build_object('item_id',i,'units',4,'price',1000))));
+ perform public.sahay_post_bundle(e,sale,jsonb_build_object('kind','sale','party_id',c,'lines',jsonb_build_array(jsonb_build_object('item_id',i,'units',2,'price',2000))));
+ perform public.sahay_pay_bundle(e,gen_random_uuid(),jsonb_build_object('id',sale,'amount',4000,'account','bank','account_id',a));
+ select posting_id into post from sahay.bundle_lines where bundle_id=sale;
+ perform public.sahay_post_returns(e,gen_random_uuid(),jsonb_build_object('kind','sale_return','source_id',sale,'refund_account','bank','refund_account_id',b,'lines',jsonb_build_array(jsonb_build_object('source_id',post,'units',1))));
+ if (select sum(amount) from sahay.money_entries where account_id=a)<>4000 or (select sum(amount) from sahay.money_entries where account_id=b)<>3000 then raise exception 'Named payment/refund selection lost';end if;
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','expense','account','cash','account_id',b,'amount',1));raise exception 'Expected account kind rejection';exception when others then if sqlerrm not in ('Select an account matching Cash or Bank','Insufficient funds') then raise;end if;end;
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Wrong account kind changed data';end if;
+ r:=public.sahay_money(e,gen_random_uuid(),'loan',jsonb_build_object('name','Loan','account_id',b,'principal',10000));loan:=(r->>'id')::uuid;funding:=(r->>'posting_id')::uuid;
+ r:=public.sahay_money(e,gen_random_uuid(),'schedule',jsonb_build_object('loan_id',loan,'date','2026-12-01','principal',10000,'interest',0));inst:=(r->>'id')::uuid;
+ r:=public.sahay_money(e,gen_random_uuid(),'repay',jsonb_build_object('loan_id',loan,'schedule_id',inst,'account_id',b,'principal',1000,'interest',0));post:=(r->>'posting_id')::uuid;
+ perform public.sahay_void_posting(e,post,'Undo loan repayment');
+ perform public.sahay_money(e,gen_random_uuid(),'remove_schedule',jsonb_build_object('id',inst));
+ perform public.sahay_void_posting(e,funding,'Undo cancelled loan funding');
+ if (select sum(principal_delta) from sahay.loan_entries where loan_id=loan)<>0 or not (select cancelled from sahay.loan_schedule where id=inst) then raise exception 'Funding cancellation workflow failed';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);perform public.sahay_initial_setup('Other money','Other money','','Trading / Distribution','1 April');select id into other from sahay.entities where name='Other money';
+ begin perform public.sahay_money(other,gen_random_uuid(),'opening',jsonb_build_object('account_id',b,'amount',100));raise exception 'Foreign account used';exception when others then if sqlerrm<>'Select a money account' then raise;end if;end;
+ raise notice 'Named settlements/refunds, bank kind, loan corrections and cross-workspace isolation passed';
+end $$;
+rollback;

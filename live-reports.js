@@ -1,4 +1,4 @@
-const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds"];
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement"];
 const liveReportFilters={from:"",to:"",party:""};
 function liveReportData(snapshot,name,filters=liveReportFilters){
  const end=filters.to||"9999-12-31",start=filters.from||"0001-01-01";
@@ -14,6 +14,8 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
  const journalFor=posting=>snapshot.journal.filter(line=>line.posting_id===posting.id);
  const cash=booksMoney;
  const history=rows=>({columns:["Reference","Type","Date","Party","Document amount","Status"],rows:rows.map(row=>[row.id.slice(0,8),postingKinds[row.kind]||"Reversal",dated(row),nameOf(effective(row)?.party_id),cash(row.amount),row.voided?"Reversed":"Posted"]),sources:rows.filter(row=>!row.voided&&row.kind!=="reversal")});
+ if(name==='Loan Statement')return {columns:['Loan','Reference','Date','Principal change','Interest expense'],rows:(snapshot.loan_entries||[]).filter(e=>period.some(p=>p.id===e.posting_id)).map(e=>{
+  const p=ledger.find(p=>p.id===e.posting_id);return [snapshot.loans.find(l=>l.id===e.loan_id)?.name||'—',e.posting_id.slice(0,8),dated(p),cash(e.principal_delta),cash(e.interest)];})};
  if(name==='Returns & Refunds'){
   const rows=period.filter(row=>['sale_return','purchase_return'].includes(effective(row)?.kind));
   return {columns:['Reference','Original document','Date','Party','Return value','Credit against dues','Refund','Account','Status'],rows:rows.map(row=>{
@@ -40,9 +42,9 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
  if(name==="Balance Sheet"){
   const assets=(balances.cash||0)+(balances.bank||0)+(balances.receivable||0)+(balances.inventory||0);
   const profit=-(balances.sales||0)-(balances.cogs||0)-(balances.expense||0);
-  const liabilities=-(balances.payable||0),equity=-(balances.equity||0);
+  const liabilities=-(balances.payable||0)-(balances.loan_liability||0),equity=-(balances.equity||0);
   return {columns:["Measure","Amount"],rows:[["Cash",balances.cash||0],["Bank",balances.bank||0],["Receivables",balances.receivable||0],["Inventory",balances.inventory||0],
-    ["Total assets",assets],["Payables",liabilities],["Opening equity",equity],["Retained profit",profit],["Liabilities + equity + profit",liabilities+equity+profit]].map(([label,value])=>[label,cash(value)])};
+    ["Total assets",assets],["Payables",-(balances.payable||0)],["Loan principal",-(balances.loan_liability||0)],["Opening equity",equity],["Retained profit",profit],["Liabilities + equity + profit",liabilities+equity+profit]].map(([label,value])=>[label,cash(value)])};
  }
  if(name==="Stock summary")return {columns:["Item","Quantity as of "+end,"Carrying value"],rows:snapshot.items.map(item=>{
   const activity=through.filter(row=>effective(row)?.item_id===item.id);

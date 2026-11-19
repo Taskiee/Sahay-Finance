@@ -48,6 +48,15 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     eventGroups.get(key).cents+=row.kind==='sale'?row.open:-row.open;
   }
   const events=[...eventGroups.values()];
+  for(const schedule of snapshot.loan_schedule||[]){
+    if(schedule.cancelled)continue;
+    const loan=snapshot.loans?.find(l=>l.id===schedule.loan_id);
+    if(!loan||(snapshot.ledger_postings||snapshot.postings).find(p=>p.id===loan.funding_posting_id)?.voided)continue;
+    const entries=(snapshot.loan_entries||[]).filter(e=>e.schedule_id===schedule.id);
+    const principal=Math.max(0,schedule.principal_due+entries.reduce((sum,e)=>sum+e.principal_delta,0));
+    const interest=Math.max(0,schedule.interest_due-entries.reduce((sum,e)=>sum+e.interest,0));
+    if(principal+interest>0)events.push({id:schedule.id,label:loan.name+' repayment',date:schedule.due_date,cents:-principal-interest,source:'Loan repayment schedule',route:'loans/pay/'+schedule.id});
+  }
   for (const plan of snapshot.cash_plans) events.push({ id: plan.id, label: plan.label, date: plan.payment_date,
     cents: plan.direction === "in" ? Number(plan.amount) : -Number(plan.amount), scenario: plan.scenario, source: "Owner assumption" });
   const opening = Number(snapshot.balances.cash || 0) + Number(snapshot.balances.bank || 0);

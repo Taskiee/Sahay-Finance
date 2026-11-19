@@ -70,3 +70,11 @@ test('monthly profitability details reconcile returns and later reversals',()=>{
  assert.equal(rows.length,3);assert.equal(rows.reduce((sum,row)=>sum+row.amount*(row.kind==='sale'?1:-1)*row.factor,0),result.products[0].sales);
  assert.equal(rows.reduce((sum,row)=>sum+row.cost*(row.kind==='sale'?1:-1)*row.factor,0),result.products[0].cost);
 });
+
+test('loan schedules forecast only unpaid principal and interest and skip cancellations',()=>{
+ const value=structuredClone(snapshot);value.cash_plans=[];value.payment_dates=[];
+ value.loans=[{id:'loan',name:'Business loan',funding_posting_id:'draw'}];
+ value.loan_schedule=[{id:'instalment',loan_id:'loan',due_date:'2026-11-25',principal_due:10000,interest_due:1000,cancelled:false},{id:'cancelled',loan_id:'loan',due_date:'2026-11-26',principal_due:10000,interest_due:1000,cancelled:true}];
+ value.loan_entries=[{loan_id:'loan',schedule_id:'instalment',principal_delta:-5000,interest:500}];
+ const result=model(value);assert.equal(result.base.payments,5500);assert.equal(result.base.events[0].source,'Loan repayment schedule');assert.equal(result.base.events[0].route,'loans/pay/instalment');
+});

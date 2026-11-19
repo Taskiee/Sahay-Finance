@@ -226,6 +226,7 @@ const livePostingRoutes = {
 function renderLiveWorkspace(id, mode, key) {
   const show = (options = {}) => renderBooks(workspace, id, liveWorkspace, { ...options, onSnapshot: snapshot => { liveBooks = snapshot; } });
   if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
+  else if (['banks','cash','cheques','loans'].includes(id)) renderMoneyWorkspace(id, mode, key);
   else if (adminRoutes.has(id)) renderLiveAdministration(id);
   else if (dashboardPages.has(id) || id === "scenario-analysis") renderLiveDashboard(id, mode, key);
   else if (id === "parties" || id === "items") show();

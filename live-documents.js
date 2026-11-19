@@ -39,7 +39,7 @@ function liveDocumentPayload(definition, data, snapshot) {
     if (payload.amount > liveDocumentRemaining(original, snapshot.postings)) throw new Error("Amount exceeds the outstanding balance.");
   } else payload.amount = Math.round(Number(data.amount) * 100);
   if (!Number.isSafeInteger(payload.amount) || payload.amount <= 0 || payload.amount > 1000000000000) throw new Error("Enter a valid positive amount.");
-  if (definition.account) payload.account = data.account;
+  if (definition.account) {payload.account = data.account;if(snapshot.money_accounts)Object.assign(payload,moneyAccountChoice(snapshot,data.account,data.account_id));}
   return payload;
 }
 
@@ -118,6 +118,7 @@ async function renderLiveDocuments(route, mode, key) {
     ${definition.party ? select("Party", "party_id", snapshot.parties.filter(row => row.kind === definition.party), row => row.name) : ""}
     ${definition.source ? select("Original document", "source_id", sourceRows, row => row.id.slice(0,8) + " · " + name(row.party_id) + " · Due " + booksMoney(liveDocumentRemaining(row,snapshot.postings))) : ""}
     ${definition.account ? '<label>Payment type<select name="account"><option value="cash">Cash</option><option value="bank">Bank</option></select></label>' : ""}
+    ${definition.account ? moneyAccountField(snapshot) : ""}
     </div><div><p>Reference assigned when posted</p><p>Posting date · ${new Date().toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p></div></div>
     <div class="panel">
     ${definition.party ? '<p class="muted">Single-item entry · Amounts use the tax-free posting model.</p><div class="field-grid">' +
