@@ -17,6 +17,7 @@ function sahayAnswer(question) {
     const query = question.toLowerCase();
     const snapshot = liveBooks.payment_dates ? liveBooks : null;
     const model = snapshot ? liveDashboardModel(snapshot, businessDate(), liveDashboardView.horizon) : null;
+    if (/attention|weekly (?:business )?review|business review|week.*overview/.test(query)) return model ? weeklySahayReview(model) : {text:'Open a dashboard to load this business’s payment dates and planning inputs.',links:[{label:'Open Collections & Payments',route:'collections-payments'}]};
     if (/short|forecast|scenario|comparison|projected/.test(query)) {
       if (!model) return { text: "Open Scenario Analysis to load payment dates and planning assumptions.", links: [{label:"Open Scenario Analysis",route:"scenario-analysis"}] };
       if(/scenario|comparison/.test(query)&&!model.comparison.valid)return {text:'The saved comparison needs review because a source changed or a revised date has passed. The base plan remains available.',links:[{label:'Review saved comparison',route:'scenario-analysis/comparison/'+model.comparison.scenario?.id}]};
@@ -112,14 +113,14 @@ function sahayAnswer(question) {
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
-  const questions = live ? ["What are my cash and dues balances?", "What is my net profit?"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const questions = live ? ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="title"><h2>Ask Sahay</h2><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
     <p class="muted">${live ? "Answers use this business’s posted records." : "Answers use the app’s sample dashboard figures."}</p>
     <div class="filters" aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
       `<article class="chat-turn"><p class="chat-message"><strong>You</strong> · ${escape(turn.question || "Attachments")}</p>
-      ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
+      ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p class="chat-message"><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
       ${turn.answer.links.map((link, linkIndex) => `<p><a href="#${link.route}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</article>`).join("")}</div>
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
@@ -163,7 +164,10 @@ function renderSahayChat() {
   updateSahaySend();
   for (const anchor of sahayPanel.querySelectorAll("[data-sahay-link]")) anchor.addEventListener("click", event => {
     const { route, tab } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
-    if (tab) Object.assign(collectionView, { tab, filter: "All", search: "" });
+    if (tab) {
+      if (typeof liveWorkspace !== "undefined" && liveWorkspace) Object.assign(liveDashboardView, {tab, filter:"All", search:""});
+      else Object.assign(collectionView, { tab, filter: "All", search: "" });
+    }
     if (location.hash === "#" + route) {
       event.preventDefault();
       render();

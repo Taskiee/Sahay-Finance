@@ -121,3 +121,31 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     overdue: events.filter(event => event.date < asOf && !event.scenario), missing: documents.filter(row => row.missingDate) };
 }
 if (typeof module !== "undefined") module.exports = { businessDate, addBusinessDays, liveDashboardModel };
+function weeklySahayReview(model) {
+  const through = addBusinessDays(model.asOf, 7);
+  const links = [];
+  const lines = ['Business review as of ' + model.asOf + '. Upcoming amounts cover ' + model.asOf + ' through ' + through + '; overdue amounts are separate.'];
+  const money = cents => 'INR ' + (cents / 100).toLocaleString('en-IN', {minimumFractionDigits:2,maximumFractionDigits:2});
+  for (const [kind, label, tab] of [['sale','Customer collections','collect'],['purchase','Supplier payments','pay']]) {
+    const documents = model.documents.filter(row => row.kind === kind);
+    const total = test => documents.reduce((sum,row)=>sum+row.parts.filter(test).reduce((sum,p)=>sum+p.open,0),0);
+    const overdue = total(p=>p.due && p.due < model.asOf);
+    const upcoming = total(p=>p.due && p.due >= model.asOf && p.due <= through);
+    const undated = total(p=>!p.due);
+    lines.push(label + ': ' + money(overdue) + ' overdue; ' + money(upcoming) + ' due in the next seven days. ' + money(undated) + ' has no invoice due date.');
+    const urgent = documents.map(row=>({...row, due:row.parts.filter(p=>p.due && p.due <= through).map(p=>p.due).sort()[0]})).filter(row=>row.due).sort((a,b)=>a.due.localeCompare(b.due)||a.id.localeCompare(b.id));
+    for (const row of urgent.slice(0,3)) links.push({label:label+' · '+row.party+' · '+row.id.slice(0,8),route:(kind==='sale'?'invoice':'bill')+'/view/'+row.id});
+    links.push({label:'Review '+label.toLowerCase(),route:'collections-payments',tab});
+    if(urgent.length>3)lines.push('Showing source links for the first three '+label.toLowerCase()+' documents; the dashboard contains the full list.');
+  }
+  const weekDays = model.base.days.filter(day=>day.date <= through);
+  const short = weekDays.find(day=>day.balance < 0);
+  lines.push(short ? 'Base cash plan: first projected negative balance is '+money(short.balance)+' on '+short.date+'.' : 'Base cash plan: no projected negative balance through '+through+'.');
+  lines.push('Base projected balance at '+through+': '+money(weekDays.at(-1)?.balance ?? model.opening)+'. This excludes undated and past-date commitments.');
+  lines.push('Payment-date review: '+model.missing.length+' open document'+(model.missing.length===1?' has':'s have')+' no due or expected date; '+model.overdue.length+' base commitment'+(model.overdue.length===1?' has a date':'s have dates')+' in the past.');
+  const low = model.products.filter(item=>item.units<item.minimum);
+  lines.push('Stock: '+low.length+' item'+(low.length===1?' is':'s are')+' below the saved minimum'+(low.length?' ('+low.slice(0,3).map(item=>item.name).join(', ')+(low.length>3?', and more':'')+')':'')+'.');
+  lines.push('Cash figures use the base plan, not a selected hypothetical comparison. These are calculations from entered records and assumptions, not guaranteed receipts or automatic payments.');
+  links.push({label:'Review base cash plan and missing dates',route:'scenario-analysis'},{label:'Review stock and reorder quantities',route:'stock-reordering'});
+  return {text:lines.join('\n\n'),links};
+}
