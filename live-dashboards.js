@@ -27,6 +27,7 @@ async function renderLiveDashboard(route, mode, key) {
   const linkDocument = row => buttonLink((row.kind === "sale" ? "invoice" : "bill") + "/view/" + row.id, shortRef(row.id));
   let content = "", panel = "";
   const saveForm = { action: null, data: null };
+  let savedComparison=null;
   function formBody(fields, label) {
     return '<form id="planning-form">' + fields + '<p role="alert" class="error"></p><button class="primary">' + label + '</button></form>';
   }
@@ -118,17 +119,18 @@ async function renderLiveDashboard(route, mode, key) {
     }
   } else {
     const base = model.base, scenario = model.scenario;
+    savedComparison=savedComparisonUI(snapshot,model,mode,key);if(savedComparison.panel)panel=savedComparison.panel;
     content = header("Cash Flow Forecast") + '<div class="panel filters">' +
       selectField("Forecast period", "live-horizon", [["30","Next 30 days"],["91","Next 13 weeks"]], String(liveDashboardView.horizon)) +
       '<button id="live-period-toggle">' + (liveDashboardView.weekly ? "Show daily" : "Show weekly") + '</button>' +
       buttonLink(route + "/plan/new", "Add cash commitment", true) + buttonLink(route + "/scenario/new", "Compare Scenario", true) + '</div>' +
-      dashboardCards([["Opening cash + bank",cash(model.opening)],["Expected receipts",cash(base.receipts)],["Expected payments",cash(base.payments)],["Projected closing balance",cash(base.closing)]]) +
+      dashboardCards([["Opening cash + bank",cash(model.opening)],["Expected receipts",cash(base.receipts)],["Expected payments",cash(base.payments)],["Projected closing balance",cash(base.closing)]]) + savedComparison.controls +
       missing + '<div class="panel"><p>Based on entered dates and owner assumptions. Future sales require an explicit cash assumption.</p></div>' +
       (base.shortfall ? '<div class="panel title forecast-alert"><strong>Projected shortfall of ' + cash(-base.shortfall.balance) + ' on ' + date(base.shortfall.date) +
         '</strong><button id="live-why-short">Why am I short?</button></div>' : '<div class="panel">No projected shortfall in this period.</div>') +
       '<div class="panel">' + liveForecastChart(model, liveDashboardView.weekly) +
-      '<p>Solid navy · Base plan. Dashed blue · Scenario, closing at ' + cash(scenario.closing) + '.</p></div>' +
-      '<div class="panel"><h2>Expected receipts and payments</h2>' + dashboardTable(["Date","Description","Source","Amount"], model.events.filter(row => row.date >= model.asOf).sort((a,b)=>a.date.localeCompare(b.date)).map(row => [
+      '<p>Solid navy · Base plan. Dashed blue · Comparison. ' + (model.comparison.valid?'Comparison closing '+cash(scenario.closing):'Comparison needs review; base plan is shown') + '.</p></div>' +
+      savedComparison.details + '<div class="panel"><h2>Expected receipts and payments</h2>' + dashboardTable(["Date","Description","Source","Amount"], model.comparisonEvents.filter(row => row.date >= model.asOf).sort((a,b)=>a.date.localeCompare(b.date)).map(row => [
         date(row.date) + (row.date > model.end ? " · Beyond forecast period" : ""), (row.route ? buttonLink(row.route,row.label) : fmt(row.label)), row.scenario ? "Scenario · "+row.source : row.source,
         (row.cents > 0 ? "+" : "") + cash(row.cents),
       ])) + '</div><div class="panel"><h2>Saved assumptions</h2>' + snapshot.cash_plans.map(row => '<p>' + fmt(row.label) + ' · ' + date(row.payment_date) +
@@ -149,6 +151,7 @@ async function renderLiveDashboard(route, mode, key) {
     }
   }
   workspace.innerHTML = '<div class="forecast-layout"><div>' + content + '</div>' + panel + '</div>';
+  savedComparison?.wire();
   function refresh(newMode = mode) { renderLiveDashboard(route, newMode, key); }
   if (route === "collections-payments") {
     const draw = () => {
@@ -195,6 +198,7 @@ async function renderLiveDashboard(route, mode, key) {
       if(saveForm.action==="plan") { cachedPlan ??= data.id; data.id=cachedPlan; }
       if(saveForm.rpc){const {error}=await liveAuth.client.rpc("sahay_save_document_dates",{p_entity:entity.id,...data});if(error)throw error;}
       else await save(saveForm.action,data);
+      if(snapshot.named_comparisons&&saveForm.action==='plan'&&data.scenario){const {error}=await liveAuth.client.rpc('sahay_scenarios',{p_entity:entity.id,p_request:crypto.randomUUID(),p_action:'select',p_data:{mode:'legacy'}});if(error)throw error;}
       if(current())location.hash=saveForm.destination||route;
     } catch (error) { form.querySelector("[role=alert]").textContent=error.message||"Save failed. Try again."; }
     finally {button.disabled=false;}

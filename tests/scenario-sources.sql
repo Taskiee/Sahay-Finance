@@ -1,0 +1,21 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Source kinds','Source kinds','','Trading / Distribution','1 April');
+do $$declare e uuid;c uuid;i uuid;sale uuid;cash uuid;loan uuid;inst uuid;category uuid;expenseplan uuid;occ uuid;r jsonb;today date:=(now() at time zone 'Asia/Kolkata')::date;begin
+ select id into e from sahay.entities where name='Source kinds';select id into cash from sahay.money_accounts where entity_id=e and kind='cash';
+ c:=public.sahay_add_master(e,'party','Customer','customer');i:=public.sahay_add_master(e,'item','Item');perform public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_opening','item_id',i,'units',10,'unit_cost',1000,'reason','Opening stock'));
+ sale:=public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','sale','party_id',c,'item_id',i,'units',3,'amount',6000));perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','receipt','source_id',sale,'amount',2000,'account','cash'));
+ perform public.sahay_save_planning(e,'dates',jsonb_build_object('id',sale,'due',today+3,'expected',today+5));
+ r:=sahay.scenario_source(e,jsonb_build_object('kind','postings','ids',jsonb_build_array(sale)));if r is distinct from jsonb_build_object('date',today+5,'amount',4000) then raise exception 'Invoice source amount/date wrong';end if;
+ perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','receipt','source_id',sale,'amount',4000,'account','cash'));
+ if sahay.scenario_source(e,jsonb_build_object('kind','postings','ids',jsonb_build_array(sale))) is not null then raise exception 'Settled invoice remained editable';end if;
+ select id into category from sahay.expense_categories where entity_id=e and is_default;
+ expenseplan:=public.sahay_expenses(e,gen_random_uuid(),'plan',jsonb_build_object('category_id',category,'name','Rent','amount',1000,'date',today+10,'frequency','once','count',1));select id into occ from sahay.expense_occurrences where plan_id=expenseplan;
+ if sahay.scenario_source(e,jsonb_build_object('kind','expense','id',occ)) is distinct from jsonb_build_object('date',today+10,'amount',-1000) then raise exception 'Expense source wrong';end if;
+ perform public.sahay_expenses(e,gen_random_uuid(),'skip',jsonb_build_object('id',occ));if sahay.scenario_source(e,jsonb_build_object('kind','expense','id',occ)) is not null then raise exception 'Skipped expense source survived';end if;
+ r:=public.sahay_money(e,gen_random_uuid(),'loan',jsonb_build_object('name','Loan','account_id',cash,'principal',50000));loan:=(r->>'id')::uuid;r:=public.sahay_money(e,gen_random_uuid(),'schedule',jsonb_build_object('loan_id',loan,'date',today+15,'principal',10000,'interest',1000));inst:=(r->>'id')::uuid;
+ perform public.sahay_money(e,gen_random_uuid(),'repay',jsonb_build_object('loan_id',loan,'schedule_id',inst,'account_id',cash,'principal',6000,'interest',100));
+ if sahay.scenario_source(e,jsonb_build_object('kind','loan','id',inst)) is distinct from jsonb_build_object('date',today+15,'amount',-4900) then raise exception 'Loan source remaining amount wrong';end if;
+ raise notice 'Invoice, expense and loan comparison source amounts and eligibility passed';end $$;
+rollback;

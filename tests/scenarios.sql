@@ -1,0 +1,36 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Scenarios','Scenarios','','Trading / Distribution','1 April');
+do $$
+declare e uuid;scenario uuid;change uuid;plan uuid:=gen_random_uuid();request uuid:=gen_random_uuid();payload jsonb;snapshot jsonb;backup jsonb;restored uuid;today date:=(now() at time zone 'Asia/Kolkata')::date;org uuid;
+begin
+ select id,organisation_id into e,org from sahay.entities where name='Scenarios';
+ perform public.sahay_post(e,gen_random_uuid(),'{"kind":"opening","amount":1800000,"account":"cash"}');
+ perform public.sahay_save_planning(e,'plan',jsonb_build_object('id',plan,'label','Planned stock','amount',700000,'date',today+20,'direction','out','scenario',false));
+ scenario:=public.sahay_scenarios(e,request,'create','{"name":"Defer stock"}');if public.sahay_scenarios(e,request,'create','{"name":"Defer stock"}')<>scenario then raise exception 'Creation retry duplicated';end if;
+ payload:=jsonb_build_object('scenario_id',scenario,'version',1,'origin',jsonb_build_object('kind','plan','id',plan),'label','Planned stock','original_date',today+20,'original_amount',-700000,'date',today+40,'amount',700000,'note','Pay next month');
+ request:=gen_random_uuid();change:=public.sahay_scenarios(e,request,'change',payload);
+ if public.sahay_scenarios(e,request,'change',payload)<>change or (select version from sahay.scenarios where id=scenario)<>2 then raise exception 'Change retry duplicated or bumped version';end if;
+ perform public.sahay_scenarios(e,gen_random_uuid(),'select',jsonb_build_object('mode','saved','id',scenario));
+ snapshot:=public.sahay_dashboard_snapshot(e);if snapshot#>>'{comparison_selection,id}'<>scenario::text or (snapshot#>>'{scenario_changes,0,stale}')::boolean then raise exception 'Selection or freshness failed';end if;
+ begin perform public.sahay_scenarios(e,gen_random_uuid(),'change',payload);raise exception 'Expected version rejection';exception when others then if sqlerrm<>'Comparison changed. Reload before editing' then raise;end if;end;
+ perform public.sahay_save_planning(e,'plan',jsonb_build_object('id',plan,'label','Planned stock','amount',800000,'date',today+20,'direction','out','scenario',false));
+ if not (public.sahay_dashboard_snapshot(e)#>>'{scenario_changes,0,stale}')::boolean then raise exception 'Source change not flagged';end if;
+ begin perform public.sahay_scenarios(e,gen_random_uuid(),'select',jsonb_build_object('mode','saved','id',scenario));raise exception 'Expected stale comparison rejection';exception when others then if sqlerrm<>'Source data changed or the revised date has passed. Review this comparison first' then raise;end if;end;
+ payload:=payload||jsonb_build_object('id',change,'version',2,'original_amount',-800000);perform public.sahay_scenarios(e,gen_random_uuid(),'change',payload);
+ perform public.sahay_scenarios(e,gen_random_uuid(),'select',jsonb_build_object('mode','saved','id',scenario));
+ if (select count(*) from sahay.postings where entity_id=e)<>1 or (public.sahay_accounting_snapshot(e)#>>'{balances,cash}')::bigint<>1800000 then raise exception 'Scenario changed actual cash';end if;
+ backup:=public.sahay_backup(e);restored:=public.sahay_restore_backup(e,gen_random_uuid(),backup);
+ snapshot:=public.sahay_dashboard_snapshot(restored);if jsonb_array_length(snapshot->'scenarios')<>1 or (snapshot#>>'{scenario_changes,0,stale}')::boolean or snapshot#>>'{comparison_selection,mode}'<>'legacy' then raise exception 'Scenario restore or personal selection reset failed';end if;
+ insert into sahay.memberships(user_id,organisation_id,role) values('00000000-0000-0000-0000-000000000002',org,'Accountant');
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);perform public.sahay_scenarios(e,gen_random_uuid(),'select','{"mode":"base"}');
+ begin perform public.sahay_scenarios(e,gen_random_uuid(),'create','{"name":"Forbidden"}');raise exception 'Accountant edited comparison';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+ if public.sahay_dashboard_snapshot(e)#>>'{comparison_selection,mode}'<>'saved' then raise exception 'Another user changed personal selection';end if;
+ perform public.sahay_save_planning(e,'remove_plan',jsonb_build_object('id',plan));
+ backup:=public.sahay_backup(e);restored:=public.sahay_restore_backup(e,gen_random_uuid(),backup);
+ if not (public.sahay_dashboard_snapshot(restored)#>>'{scenario_changes,0,stale}')::boolean then raise exception 'Deleted source not retained as stale on restore';end if;
+ raise notice 'Saved comparisons: retry/version, source review, non-mutating cash, private selection, restore and access passed';
+end $$;
+rollback;

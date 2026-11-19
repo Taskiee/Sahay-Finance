@@ -17,9 +17,10 @@ function sahayAnswer(question) {
     const query = question.toLowerCase();
     const snapshot = liveBooks.payment_dates ? liveBooks : null;
     const model = snapshot ? liveDashboardModel(snapshot, businessDate(), liveDashboardView.horizon) : null;
-    if (/short|forecast|scenario|projected/.test(query)) {
+    if (/short|forecast|scenario|comparison|projected/.test(query)) {
       if (!model) return { text: "Open Scenario Analysis to load payment dates and planning assumptions.", links: [{label:"Open Scenario Analysis",route:"scenario-analysis"}] };
-      const plan = /scenario/.test(query) ? model.scenario : model.base;
+      if(/scenario|comparison/.test(query)&&!model.comparison.valid)return {text:'The saved comparison needs review because a source changed or a revised date has passed. The base plan remains available.',links:[{label:'Review saved comparison',route:'scenario-analysis/comparison/'+model.comparison.scenario?.id}]};
+      const plan = /scenario|comparison/.test(query) ? model.scenario : model.base;
       const drivers = plan.shortfall ? plan.events.filter(event => event.date === plan.shortfall.date).map(event => event.label + " (" + booksMoney(event.cents) + ")").join(", ") : "";
       return { text: (plan.shortfall ? "The projected balance first falls to " + booksMoney(plan.shortfall.balance) + " on " + forecastDate(plan.shortfall.date) + ". That day includes " + drivers + ". "
         : "There is no projected shortfall in the dated plan. ") + "The closing balance is " + booksMoney(plan.closing) + ". " +

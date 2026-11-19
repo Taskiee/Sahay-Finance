@@ -16,6 +16,25 @@ function effectiveLedgerActivity(snapshot) {
     return source ? { ...source, created_at: posting.created_at, factor: -1 } : { ...posting, factor: 0 };
   });
 }
+function scenarioOriginKey(origin){
+ if(!origin)return '';
+ return origin.kind==='postings'?JSON.stringify({kind:origin.kind,ids:[...origin.ids].sort()}):JSON.stringify({kind:origin.kind,id:origin.id});
+}
+function savedScenarioComparison(snapshot,events,asOf){
+ const selection=snapshot.comparison_selection||{mode:'legacy'},base=events.filter(e=>!e.scenario);
+ if(selection.mode==='base')return {events:base,valid:true,mode:'base',issues:[],scenario:null};
+ if(selection.mode!=='saved')return {events,valid:true,mode:'legacy',issues:[],scenario:null};
+ const scenario=snapshot.scenarios?.find(s=>s.id===selection.id),changes=(snapshot.scenario_changes||[]).filter(c=>c.scenario_id===selection.id),issues=[];
+ if(!scenario)issues.push({id:selection.id,reason:'Comparison unavailable'});
+ const modified=new Map();
+ for(const change of changes){
+  const event=base.find(e=>scenarioOriginKey(e.origin)===scenarioOriginKey(change.origin));
+  const reason=!event?'Source is no longer in the cash plan':change.stale||event.date!==change.original_date||event.cents!==change.original_amount?'Source data changed':change.revised_date<asOf?'Revised date has passed':'';
+  if(reason)issues.push({id:change.id,reason});else modified.set(scenarioOriginKey(change.origin),change);
+ }
+ const valid=issues.length===0;
+ return {events:valid?base.map(event=>{const change=modified.get(scenarioOriginKey(event.origin));return change?{...event,date:change.revised_date,cents:change.revised_amount,scenario:true,baseDate:event.date,baseCents:event.cents}:event;}):base,valid,mode:'saved',scenario,issues};
+}
 function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
   const remaining = posting => liveDocumentRemaining(posting, snapshot.postings);
   const dues = snapshot.postings.filter(row => ["sale", "purchase"].includes(row.kind) && remaining(row) > 0).map(row => {
@@ -44,14 +63,14 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     const date=row.expected||row.due,source=row.expected?'Expected payment date':'Invoice/bill due date';
     const key=row.document_id+'|'+date+'|'+source;
     if(!eventGroups.has(key))eventGroups.set(key,{id:row.document_id===row.id?row.id:row.document_id+'@'+date+'@'+source,label:row.party+' · '+row.document_id.slice(0,8),date,cents:0,source,
-      route:(row.kind==='sale'?'invoice':'bill')+'/view/'+row.document_id});
-    eventGroups.get(key).cents+=row.kind==='sale'?row.open:-row.open;
+      route:(row.kind==='sale'?'invoice':'bill')+'/view/'+row.document_id,origin:{kind:'postings',ids:[]}});
+    eventGroups.get(key).cents+=row.kind==='sale'?row.open:-row.open;eventGroups.get(key).origin.ids.push(row.id);
   }
   const events=[...eventGroups.values()];
   for(const occurrence of snapshot.expense_occurrences||[]){
     if(occurrence.status!=='pending')continue;
     const plan=snapshot.expense_plans?.find(p=>p.id===occurrence.plan_id);
-    if(plan)events.push({id:occurrence.id,label:plan.name,date:occurrence.due_date,cents:-Number(occurrence.amount),source:'Recurring expense plan',route:'expense/pay/'+occurrence.id});
+    if(plan)events.push({id:occurrence.id,label:plan.name,date:occurrence.due_date,cents:-Number(occurrence.amount),source:'Recurring expense plan',route:'expense/pay/'+occurrence.id,origin:{kind:'expense',id:occurrence.id}});
   }
   for(const schedule of snapshot.loan_schedule||[]){
     if(schedule.cancelled)continue;
@@ -60,13 +79,14 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     const entries=(snapshot.loan_entries||[]).filter(e=>e.schedule_id===schedule.id);
     const principal=Math.max(0,schedule.principal_due+entries.reduce((sum,e)=>sum+e.principal_delta,0));
     const interest=Math.max(0,schedule.interest_due-entries.reduce((sum,e)=>sum+e.interest,0));
-    if(principal+interest>0)events.push({id:schedule.id,label:loan.name+' repayment',date:schedule.due_date,cents:-principal-interest,source:'Loan repayment schedule',route:'loans/pay/'+schedule.id});
+    if(principal+interest>0)events.push({id:schedule.id,label:loan.name+' repayment',date:schedule.due_date,cents:-principal-interest,source:'Loan repayment schedule',route:'loans/pay/'+schedule.id,origin:{kind:'loan',id:schedule.id}});
   }
   for (const plan of snapshot.cash_plans) events.push({ id: plan.id, label: plan.label, date: plan.payment_date,
-    cents: plan.direction === "in" ? Number(plan.amount) : -Number(plan.amount), scenario: plan.scenario, source: "Owner assumption" });
+    cents: plan.direction === "in" ? Number(plan.amount) : -Number(plan.amount), scenario: plan.scenario, source: "Owner assumption",origin:{kind:"plan",id:plan.id} });
   const opening = Number(snapshot.balances.cash || 0) + Number(snapshot.balances.bank || 0);
-  function forecast(includeScenario) {
-    const included = events.filter(event => (includeScenario || !event.scenario) && event.date >= asOf && event.date <= end)
+  const comparison=savedScenarioComparison(snapshot,events,asOf);
+  function forecast(sourceEvents) {
+    const included = sourceEvents.filter(event => event.date >= asOf && event.date <= end)
       .sort((left, right) => left.date.localeCompare(right.date) || left.id.localeCompare(right.id));
     let balance = opening;
     let cursor = 0;
@@ -97,7 +117,7 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     return { ...item, minimum: Number(rule?.minimum_units || 0), reorder: Number(rule?.reorder_units || 0),
       unitCost, sales: net(month, "amount"), cost: net(month, "cost"), sold: net(month, "units"), recentSold: net(recent, "units") };
   });
-  return { asOf, end, opening, dues, documents, events,stockLosses:activity.filter(row=>row.kind==='stock_loss'&&inMonth(row)).reduce((sum,row)=>sum+row.amount*row.factor,0), profitActivity:activity.filter(row => ["sale","sale_return"].includes(row.kind) && inMonth(row)), base: forecast(false), scenario: forecast(true), products,
+  return { asOf, end, opening, dues, documents, events,stockLosses:activity.filter(row=>row.kind==='stock_loss'&&inMonth(row)).reduce((sum,row)=>sum+row.amount*row.factor,0), profitActivity:activity.filter(row => ["sale","sale_return"].includes(row.kind) && inMonth(row)), comparison,comparisonEvents:comparison.events,base: forecast(events.filter(e=>!e.scenario)), scenario: forecast(comparison.events), products,
     overdue: events.filter(event => event.date < asOf && !event.scenario), missing: documents.filter(row => row.missingDate) };
 }
 if (typeof module !== "undefined") module.exports = { businessDate, addBusinessDays, liveDashboardModel };

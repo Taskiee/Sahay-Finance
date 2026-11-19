@@ -88,3 +88,16 @@ test('expense occurrences enter the forecast once until paid or skipped',()=>{
  const value=structuredClone(snapshot);value.cash_plans=[];value.payment_dates=[];value.expense_plans=[{id:'rent',name:'Rent'}];value.expense_occurrences=[{id:'o1',plan_id:'rent',status:'pending',due_date:'2026-11-20',amount:10000},{id:'o2',plan_id:'rent',status:'paid',due_date:'2026-11-21',amount:10000},{id:'o3',plan_id:'rent',status:'skipped',due_date:'2026-11-22',amount:10000}];
  const result=model(value);assert.equal(result.base.payments,10000);assert.equal(result.base.events[0].route,'expense/pay/o1');value.expense_occurrences[0].status='paid';assert.equal(model(value).base.payments,0);
 });
+
+test('saved comparison defers a base payment without changing base data or dropping the future commitment',()=>{
+ const value=structuredClone(snapshot);value.comparison_selection={mode:'saved',id:'defer'};value.scenarios=[{id:'defer',name:'Defer rent'}];value.scenario_changes=[{id:'change',scenario_id:'defer',origin:{kind:'plan',id:'rent'},original_date:'2026-11-21',original_amount:-200000,revised_date:'2026-12-20',revised_amount:-200000,stale:false}];
+ const result=model(value);assert.equal(result.base.closing,-45000);assert.equal(result.scenario.closing,155000);assert.equal(result.comparison.valid,true);assert.equal(result.comparisonEvents.find(e=>e.origin?.id==='rent').date,'2026-12-20');assert.equal(value.cash_plans[0].payment_date,'2026-11-21');assert.equal(model(value,91).scenario.closing,-45000);
+});
+test('changed or expired comparison sources require review and fall back to the base plan',()=>{
+ const value=structuredClone(snapshot);value.comparison_selection={mode:'saved',id:'saved'};value.scenarios=[{id:'saved',name:'Saved'}];value.scenario_changes=[{id:'change',scenario_id:'saved',origin:{kind:'plan',id:'rent'},original_date:'2026-11-21',original_amount:-190000,revised_date:'2026-12-20',revised_amount:-190000}];
+ const result=model(value);assert.equal(result.comparison.valid,false);assert.equal(result.scenario.closing,result.base.closing);value.scenario_changes[0].original_amount=-200000;value.scenario_changes[0].revised_date='2026-11-17';assert.equal(model(value).comparison.issues[0].reason,'Revised date has passed');
+});
+test('reset to base excludes additional assumptions while legacy comparison retains them',()=>{
+ const value=structuredClone(snapshot);value.comparison_selection={mode:'base'};assert.equal(model(value,91).scenario.closing,model(value,91).base.closing);value.comparison_selection={mode:'legacy'};assert.equal(model(value,91).scenario.closing,-115000);
+ context.originA={kind:'postings',ids:['b','a']};context.originB={kind:'postings',ids:['a','b']};assert.equal(vm.runInContext('scenarioOriginKey(originA)===scenarioOriginKey(originB)',context),true);
+});
