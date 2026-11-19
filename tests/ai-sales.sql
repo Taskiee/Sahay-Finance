@@ -1,0 +1,44 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now()),('00000000-0000-0000-0000-000000000003',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('AI tests','AI Shop','','Trading / Distribution','1 April');
+do $$
+declare e uuid;org uuid;c uuid;i uuid;request uuid:=gen_random_uuid();response jsonb;claim uuid;result jsonb;payload jsonb;invoice uuid;before_count integer;fingerprint text:=repeat('a',64);today date:=(now() at time zone 'Asia/Kolkata')::date;
+begin
+ select id,organisation_id into e,org from sahay.entities where name='AI Shop';
+ c:=public.sahay_add_master(e,'party','Meera Stores','customer');i:=public.sahay_add_master(e,'item','Cooking Oil','item');
+ perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','purchase','party_id',public.sahay_add_master(e,'party','Supplier','supplier'),'item_id',i,'units',10,'amount',100000));
+ select count(*) into before_count from sahay.postings;
+ response:=public.sahay_ai_request(e,request,fingerprint,'begin');claim:=(response->>'claim')::uuid;
+ begin perform public.sahay_ai_request(e,request,fingerprint,'begin');raise exception 'Expected pending denial';exception when others then if sqlerrm not like 'AI request is still processing%' then raise;end if;end;
+ payload:=jsonb_build_object('kind','sale','terms','credit','party_id',c,'due_date',today+7,'lines',jsonb_build_array(jsonb_build_object('item_id',i,'units',3,'price',15000)));
+ result:=public.sahay_ai_request(e,request,fingerprint,'finish',claim,jsonb_build_object('text','Review sale','links','[]'::jsonb,'proposal',payload));
+ if (result#>>'{draft,review,total}')::bigint<>45000 or (select count(*) from sahay.postings)<>before_count then raise exception 'Preparing a draft posted money or incorrect amount';end if;
+ response:=public.sahay_ai_request(e,request,fingerprint,'begin');if response->'cached'<>result or (select count(*) from sahay.ai_attempts)<>1 then raise exception 'Retry did not use cache';end if;
+ begin perform public.sahay_ai_request(e,request,repeat('b',64),'begin');raise exception 'Expected fingerprint conflict';exception when others then if sqlerrm<>'AI request already used for another message' then raise;end if;end;
+ -- A purchase changes the stock observation before the owner confirms.
+ perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','purchase','party_id',(select id from sahay.parties where entity_id=e and kind='supplier'),'item_id',i,'units',1,'amount',10000));
+ begin perform public.sahay_ai_sale(e,request,'confirm',1);raise exception 'Expected source review';exception when others then if sqlerrm<>'Source data or stock changed. Refresh the review before confirming' then raise;end if;end;
+ response:=public.sahay_ai_sale(e,request,'review');if (response->>'version')::integer<>2 then raise exception 'Review version not advanced';end if;
+ begin perform public.sahay_ai_sale(e,request,'confirm',1);raise exception 'Expected version rejection';exception when others then if sqlerrm<>'Sale review changed. Refresh the review' then raise;end if;end;
+ response:=public.sahay_ai_sale(e,request,'confirm',2);invoice:=(response->>'invoice_id')::uuid;
+ if (select units from sahay.items where id=i)<>8 or (select count(*) from sahay.document_bundles where id=invoice)<>1 then raise exception 'Sale or stock failed';end if;
+ if public.sahay_ai_sale(e,request,'confirm',2)<>response or (select units from sahay.items where id=i)<>8 then raise exception 'Confirmation retry duplicated sale';end if;
+ response:=public.sahay_ai_request(e,request,fingerprint,'begin');if response#>>'{cached,invoice_id}' is distinct from invoice::text then raise exception 'Committed cached response missing invoice';end if;
+ if (select count(*) from sahay.payment_dates d join sahay.bundle_lines l on l.posting_id=d.posting_id where l.bundle_id=invoice and due_date=today+7)<>1 then raise exception 'Due date missing';end if;
+ insert into sahay.memberships values('00000000-0000-0000-0000-000000000002',org,'Accountant'),('00000000-0000-0000-0000-000000000003',org,'Staff');
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+ begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected accountant denial';exception when insufficient_privilege then null;end;
+ begin perform public.sahay_ai_sale(e,request,'confirm',2);raise exception 'Expected accountant confirm denial';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
+ begin perform public.sahay_ai_sale(e,request,'review');raise exception 'Expected other-user draft denial';exception when others then if sqlerrm<>'Sale draft unavailable for this account' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+ for idx in 1..2 loop response:=public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');end loop;
+ begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected minute limit';exception when others then if sqlerrm<>'AI is busy. Wait a minute before trying again' then raise;end if;end;
+ update sahay.ai_attempts set created_at=now()-interval '2 minutes';
+ insert into sahay.ai_attempts select gen_random_uuid(),e,auth.uid(),request,now()-interval '2 minutes' from generate_series(1,97);
+ begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected daily limit';exception when others then if sqlerrm<>'Daily AI request limit reached. Use the normal sale form' then raise;end if;end;
+ if has_function_privilege('anon','public.sahay_ai_request(uuid,uuid,text,text,uuid,jsonb)','execute') then raise exception 'Anonymous AI function access';end if;
+ raise notice 'AI draft, retry, source review, posting, permission and quota checks passed';
+end $$;
+rollback;

@@ -5,7 +5,7 @@ const sahayQuestions = {
   "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
   profitability: ["Which product contributes the most gross profit?"],
 };
-const sahayChat = { route: "home", business: "sample", turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
+const sahayChat = { route: "home", business: "sample", aiSales: false, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
 let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
@@ -112,16 +112,18 @@ function sahayAnswer(question) {
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
-  const questions = live ? ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const questions = live ? (sahayChat.aiSales ? ["Prepare a credit sale"] : ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"]) : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="title"><h2>Ask Sahay</h2><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <p class="muted">${live ? "Answers use this business’s posted records." : "Answers use the app’s sample dashboard figures."}</p>
+    <p class="muted">${live ? (sahayChat.aiSales ? "Prepare a credit-sale draft from saved records. Review and confirm before posting." : "Answers use this business’s posted records.") : "Answers use the app’s sample dashboard figures."}</p>
     <div class="filters" aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
-    <button type="button" id="clear-sahay" ${sahayChat.pending ? "disabled" : ""}>Clear conversation</button>
+    ${sahayAIModeHTML()}
+    <button type="button" id="clear-sahay" ${sahayChat.pending || sahayChat.turns.some(turn=>turn.saleBusy) ? "disabled" : ""}>Clear conversation</button>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
       `<article class="chat-turn"><p class="chat-message"><strong>You</strong> · ${escape(turn.question || "Attachments")}</p>
       ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p class="chat-message"><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
-      ${turn.answer.links.map((link, linkIndex) => `<p><a href="#${link.route}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</article>`).join("")}</div>
+      ${sahaySaleCard(turn,index)}
+      ${turn.answer.links.map((link, linkIndex) => `<p><a href="#${escape(link.route)}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</article>`).join("")}</div>
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
@@ -165,6 +167,7 @@ function renderSahayChat() {
   sahayPanel.querySelector("#send-sahay").addEventListener("click", sendSahayQuestion);
   for (const button of sahayPanel.querySelectorAll("[data-sahay-question]")) button.addEventListener("click", () => addSahayDraft(button.dataset.sahayQuestion));
   updateSahaySend();
+  wireSahayAI();
   for (const anchor of sahayPanel.querySelectorAll("[data-sahay-link]")) anchor.addEventListener("click", event => {
     const { route, tab } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
     if (tab) {
@@ -218,6 +221,7 @@ async function requestSahayAnswer({ question, files, signal }) {
     const answer=sahayFileAnswer(question,documents);
     return {...answer,fileResults:files.length?results:null};
   }
+  if(question && entity && sahayChat.aiSales)return requestSahayAISale(question,signal);
   if(question && entity){
     const {data,error}=await liveAuth.client.rpc('sahay_dashboard_snapshot',{p_entity:entity.id});
     if(error||!data||liveWorkspace?.id!==entity.id)throw new Error('Could not refresh business figures.');
@@ -230,6 +234,7 @@ async function sendSahayQuestion() {
   const question = sahayChat.draft.trim();
   const files = [...sahayChat.files];
   if (sahayChat.pending || sahayChat.listening || (!question && !files.length)) return;
+  if(!files.length && liveWorkspace && isSahaySaleIntent(question))sahayChat.aiSales=true;
   sahayChat.pending = true;
   sahayChat.controller = new AbortController();
   sahayChat.error = "";
@@ -300,6 +305,7 @@ function openSahayChat(question, opener = sahayButton) {
   sahayPanel.hidden = false;
   sahayButton.setAttribute("aria-expanded", "true");
   renderSahayChat();
+  loadSahayAIStatus();
   if (question) addSahayDraft(question);
   else focusSahayDraft();
 }
@@ -316,7 +322,7 @@ function setSahayChatContext(route) {
   if(sahayChat.business!==business){
     sahayChat.controller?.abort();
     if(sahayRecognition)sahayRecognition.stop();
-    sahayChat.business=business;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
+    sahayChat.business=business;sahayChat.aiSales=false;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
   }
   sahayChat.route = route;
   renderSahayChat();
