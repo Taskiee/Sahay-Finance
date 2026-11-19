@@ -123,7 +123,7 @@ async function renderLiveDashboard(route, mode, key) {
     content = header("Cash Flow Forecast") + '<div class="panel filters">' +
       selectField("Forecast period", "live-horizon", [["30","Next 30 days"],["91","Next 13 weeks"]], String(liveDashboardView.horizon)) +
       '<button id="live-period-toggle">' + (liveDashboardView.weekly ? "Show daily" : "Show weekly") + '</button>' +
-      buttonLink(route + "/plan/new", "Add cash commitment", true) + buttonLink(route + "/scenario/new", "Compare Scenario", true) + '</div>' +
+      '<button id="export-forecast">Export forecast CSV</button><button id="print-forecast">Print / Save PDF</button>' + buttonLink(route + "/plan/new", "Add cash commitment", true) + buttonLink(route + "/scenario/new", "Compare Scenario", true) + '</div>' +
       dashboardCards([["Opening cash + bank",cash(model.opening)],["Expected receipts",cash(base.receipts)],["Expected payments",cash(base.payments)],["Projected closing balance",cash(base.closing)]]) + savedComparison.controls +
       missing + '<div class="panel"><p>Based on entered dates and owner assumptions. Future sales require an explicit cash assumption.</p></div>' +
       (base.shortfall ? '<div class="panel title forecast-alert"><strong>Projected shortfall of ' + cash(-base.shortfall.balance) + ' on ' + date(base.shortfall.date) +
@@ -152,6 +152,9 @@ async function renderLiveDashboard(route, mode, key) {
   }
   workspace.innerHTML = '<div class="forecast-layout"><div>' + content + '</div>' + panel + '</div>';
   savedComparison?.wire();
+  const report = () => forecastReport(model, entity.name);
+  workspace.querySelector("#export-forecast")?.addEventListener("click", () => exportRows("sahay-forecast-" + model.asOf + ".csv", forecastReportRows(report())));
+  workspace.querySelector("#print-forecast")?.addEventListener("click", () => printForecastReport(report()));
   function refresh(newMode = mode) { renderLiveDashboard(route, newMode, key); }
   if (route === "collections-payments") {
     const draw = () => {
