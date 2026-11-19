@@ -1,6 +1,7 @@
-const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement","Stock Movement"];
-const liveReportFilters={from:"",to:"",party:""};
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement","Stock Movement","Sales Order Status","Purchase Order Status","Customer Ageing","Supplier Ageing"];
+const liveReportFilters={from:"",to:"",party:"",status:""};
 function liveReportData(snapshot,name,filters=liveReportFilters){
+ if(typeof operationalReportNames!=='undefined'&&operationalReportNames.includes(name))return businessReportData(snapshot,name,filters);
  const end=filters.to||"9999-12-31",start=filters.from||"0001-01-01";
  const dated=row=>businessDate(new Date(row.created_at));
  const ledger=snapshot.ledger_postings||snapshot.postings;
@@ -73,16 +74,28 @@ async function renderLiveReports(requested){
  if(location.hash!==hash||liveWorkspace?.id!==entity.id)return;
  if(error){workspace.innerHTML='<div class="panel">Reports are unavailable. Apply Query 9, then reload.</div>';return;}
  liveBooks=snapshot;
+ const operational=operationalReportNames.includes(name),ageing=name.endsWith('Ageing');
+ const statuses=ageing?['All outstanding','Overdue','Not yet due','Missing due date']:['All','Pending','Partially completed','Completed',...(name==='Sales Order Status'?['Awaiting challan invoice']:[])];
+ if(operational&&!statuses.includes(liveReportFilters.status))liveReportFilters.status=statuses[0];
+ const partyKind=name==='Customer Ageing'||name==='Sales Order Status'?'customer':name==='Supplier Ageing'||name==='Purchase Order Status'?'supplier':null;
+ const parties=snapshot.parties.filter(p=>!partyKind||p.kind===partyKind);
+ if(!parties.some(p=>p.id===liveReportFilters.party))liveReportFilters.party='';
  workspace.innerHTML='<div class="report-layout"><nav class="catalogue" aria-label="Reports">'+liveReportNames.map(label=>'<a href="'+reportLink(label)+'" '+(label===name?'aria-current="page"':"")+'>'+label+'</a>').join("")+
   '</nav><div><div class="panel title"><h1>'+escape(name)+'</h1><button id="live-report-export">Export CSV</button></div>'+
-  '<div class="panel filters"><label>From<input id="report-from" type="date" value="'+liveReportFilters.from+'"></label><label>Through<input id="report-to" type="date" value="'+liveReportFilters.to+'"></label>'+
-  selectField("Party","report-party",[["","All parties"],...snapshot.parties.map(party=>[party.id,party.name])],liveReportFilters.party)+'</div>'+
-  '<div class="panel" id="live-report-data"></div><p class="muted">Balance Sheet, Trial Balance, Party Statement and Stock Summary show balances through the end date. Other reports use the selected date range.</p></div></div>';
+  '<div class="panel filters">'+(ageing?'':'<label>From<input id="report-from" type="date" value="'+liveReportFilters.from+'"></label>')+'<label>'+(ageing?'As of':'Through')+'<input id="report-to" type="date" value="'+(liveReportFilters.to||(ageing?businessDate():''))+'"></label>'+
+  selectField("Party","report-party",[["","All parties"],...parties.map(party=>[party.id,party.name])],liveReportFilters.party)+(operational?selectField('Status','business-report-status',statuses.map(s=>[s,s]),liveReportFilters.status):'')+'</div>'+
+  '<div id="business-report-summary"></div><div class="panel" id="live-report-data"></div><p class="muted">'+(operational?'Order status shows current conversion progress. Ageing uses the selected as-of date and saved due dates.':'Balance Sheet, Trial Balance, Party Statement and Stock Summary show balances through the end date. Other reports use the selected date range.')+'</p></div></div>';
  let report;
  const draw=()=>{
-  if(liveReportFilters.from&&liveReportFilters.to&&liveReportFilters.from>liveReportFilters.to){report=null;workspace.querySelector("#live-report-data").textContent="The start date must be on or before the end date.";return;}
+  workspace.querySelector('#business-report-summary').innerHTML='';
+  if(operational&&!snapshot.operational_reports){report=null;workspace.querySelector('#live-report-data').textContent='Apply Query 17 to enable order status and ageing reports.';return;}
+  if(!ageing&&liveReportFilters.from&&liveReportFilters.to&&liveReportFilters.from>liveReportFilters.to){report=null;workspace.querySelector("#live-report-data").textContent="The start date must be on or before the end date.";return;}
   report=liveReportData(snapshot,name);
-  workspace.querySelector("#live-report-data").innerHTML=table(report.columns,report.rows);
+  workspace.querySelector("#live-report-data").innerHTML=report.rowLinks?dashboardTable(report.columns.map(escape),report.rows.map((row,i)=>row.map((cell,col)=>col===0?buttonLink(report.rowLinks[i],String(cell)):escape(cell)))):table(report.columns,report.rows);
+  if(operational){const m=report.metrics;
+   workspace.querySelector('#business-report-summary').innerHTML=ageing?dashboardCards([['All outstanding',booksMoney(m.total)],['Overdue',booksMoney(m.overdue)],['Missing due date',booksMoney(m.missing)],['Ledger control',booksMoney(m.ledger)]])+'<div class="panel '+(m.matched?'':'forecast-alert')+'">'+(m.matched?'Document balances match the ledger.':'Document balances differ from the ledger. Review the source entries.')+' Displayed rows total '+booksMoney(m.shown)+'.</div>':dashboardCards([['Orders in date range',m.orders],['Unallocated units',m.remaining],['Unallocated value',booksMoney(m.value)],['Challan units to invoice',m.awaitingInvoice]]);
+   workspace.querySelector('#business-report-summary').innerHTML+='<div class="panel muted">'+escape(report.note)+'</div>';
+  }
   if(report.sources?.length)workspace.querySelector("#live-report-data").innerHTML+='<details><summary>Open source records</summary>'+
    report.sources.map(row=>{
     if(['stock_opening','stock_loss'].includes(row.kind))return '<p>'+buttonLink('items/stock-view/'+row.id,row.id.slice(0,8)+' - '+postingKinds[row.kind])+'</p>';
@@ -91,6 +104,7 @@ async function renderLiveReports(requested){
    }).join("")+'</details>';
  };
  draw();
- for(const [selector,key]of [["#report-from","from"],["#report-to","to"],['[name="report-party"]',"party"]])workspace.querySelector(selector).addEventListener("change",event=>{liveReportFilters[key]=event.target.value;draw();});
- workspace.querySelector("#live-report-export").addEventListener("click",()=>{if(report)exportRows("sahay-"+name.toLowerCase().replaceAll(" ","-")+".csv",[report.columns,...report.rows]);});
+ for(const [selector,key]of [["#report-from","from"],["#report-to","to"],['[name="report-party"]',"party"]])workspace.querySelector(selector)?.addEventListener("change",event=>{liveReportFilters[key]=event.target.value;draw();});
+ workspace.querySelector('[name="business-report-status"]')?.addEventListener('change',event=>{liveReportFilters.status=event.target.value;draw();});
+ workspace.querySelector("#live-report-export").addEventListener("click",()=>{if(report){const context=operational?[[name],ageing?['As of',liveReportFilters.to||businessDate()]:['Order document dates',liveReportFilters.from||'All',liveReportFilters.to||'All'],['Party',parties.find(p=>p.id===liveReportFilters.party)?.name||'All parties'],['Status',liveReportFilters.status],['Note',report.note],[]]:[];exportRows("sahay-"+name.toLowerCase().replaceAll(" ","-")+".csv",[...context,report.columns,...report.rows]);}});
 }

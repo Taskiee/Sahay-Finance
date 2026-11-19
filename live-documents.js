@@ -62,25 +62,25 @@ async function renderLiveDocuments(route, mode, key) {
   const name = id => snapshot.parties.find(row => row.id === id)?.name || "—";
   const own = snapshot.postings.filter(row => row.kind === definition.kind);
   if (mode === "view") {
-    const record = own.find(row => row.id === key);
+    const record = own.find(row => row.id === key) || snapshot.ledger_postings?.find(row=>row.id===key&&row.kind===definition.kind);
     if (!record) { location.hash = route; return; }
-    const remaining = liveDocumentRemaining(record, snapshot.postings);
-    const actions = definition.party ? (remaining>0 ? buttonLink((route === "invoice" ? "payment-in" : "payment-out") + "/new/" + record.id, "Record Payment") : "")
+    const remaining = record.voided ? 0 : liveDocumentRemaining(record, snapshot.postings);
+    const actions = definition.party && !record.voided ? (remaining>0 ? buttonLink((route === "invoice" ? "payment-in" : "payment-out") + "/new/" + record.id, "Record Payment") : "")
       + ((remaining>0 || snapshot.refund_returns) && liveReturnableUnits(record,snapshot.postings)>0 ? " " + buttonLink((route === "invoice" ? "sale-return" : "purchase-return") + "/new/" + record.id, "Record Return") : "") : "";
     workspace.innerHTML = pageTitle(definition.title, buttonLink(route, "Back to list")) +
       '<div class="panel"><h2>' + escape(record.id.slice(0, 8)) + '</h2>' +
       table(["Party", "Amount", ...(definition.party ? ["Outstanding"] : [])], [[name(record.party_id), booksMoney(record.amount), ...(definition.party ? [booksMoney(remaining)] : [])]]) +
       (definition.returned ? '<p>Credit against dues · '+booksMoney(record.amount-Number(record.refund_amount||0))+' · Refund · '+booksMoney(record.refund_amount||0)+' · '+escape(record.refund_account||'No money movement')+'</p><p class="chat-message">'+escape(record.return_note||'')+'</p><p>'+buttonLink((route==='sale-return'?'invoice':'bill')+'/view/'+record.source_id,'Open original line')+'</p>' : '') +
-      '<p class="filters">' + actions + ' <button id="print-posted-document">Print / Save PDF</button></p><details><summary>Correct this entry</summary><p>Reverse this posting, then enter a replacement. Resolve linked payments and returns first.</p><label>Reason<input id="void-reason" minlength="3" maxlength="300"></label><button id="void-posting">Reverse posting</button><p class="error" role="alert"></p></details><h3>Linked activity</h3>' +
+      '<p class="filters">' + actions + ' <button id="print-posted-document">Print / Save PDF</button></p>' + (record.voided ? '<p>This entry was reversed. '+buttonLink('reports/Correction%20History','Open correction history')+'</p>' : '<details><summary>Correct this entry</summary><p>Reverse this posting, then enter a replacement. Resolve linked payments and returns first.</p><label>Reason<input id="void-reason" minlength="3" maxlength="300"></label><button id="void-posting">Reverse posting</button><p class="error" role="alert"></p></details>') + '<h3>Linked activity</h3>' +
       table(["Reference", "Type", "Amount"], snapshot.postings.filter(row => row.source_id === record.id).map(row => [row.id.slice(0,8), postingKinds[row.kind], booksMoney(row.amount)])) + '</div>';
     workspace.querySelector("#print-posted-document").addEventListener("click", () => printSahayDocument({
-      title: definition.title, reference: record.id.slice(0,8), business: entity.name, party: name(record.party_id),
+      title: definition.title+(record.voided?" (reversed)":""), reference: record.id.slice(0,8), business: entity.name, party: name(record.party_id),
       notes: definition.returned ? 'Credit against dues: '+booksMoney(record.amount-Number(record.refund_amount||0))+'; Refund: '+booksMoney(record.refund_amount||0)+' '+(record.refund_account||'')+'; '+(record.return_note||'') : '',
       date: new Date(record.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }), total: record.amount,
       items: [{ name: snapshot.items.find(item => item.id === record.item_id)?.name || postingKinds[record.kind],
         units: record.units || "—", price: record.units ? booksMoney(record.amount / record.units) : "—", amount: booksMoney(record.amount) }],
     }));
-    workspace.querySelector("#void-posting").addEventListener("click", async event => {
+    workspace.querySelector("#void-posting")?.addEventListener("click", async event => {
       const button = event.currentTarget;
       const reason = workspace.querySelector("#void-reason").value.trim();
       const errorBox = workspace.querySelector("[role=alert]");
