@@ -57,6 +57,7 @@ async function renderLiveDocuments(route, mode, key) {
     return;
   }
   liveBooks = snapshot;
+  if(route==='expense'&&snapshot.expense_management)return renderExpenseWorkspace(mode,key,snapshot);
   if (definition.returned && snapshot.refund_returns && mode !== 'line') return renderReturnDocuments(route, mode, key, snapshot);
   if (mode === 'line') mode = 'view';
   const name = id => snapshot.parties.find(row => row.id === id)?.name || "—";

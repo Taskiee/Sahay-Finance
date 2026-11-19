@@ -1,4 +1,4 @@
-const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement","Stock Movement","Sales Order Status","Purchase Order Status","Customer Ageing","Supplier Ageing"];
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement","Stock Movement","Sales Order Status","Purchase Order Status","Customer Ageing","Supplier Ageing","Expense Breakdown"];
 const liveReportFilters={from:"",to:"",party:"",status:""};
 function liveReportData(snapshot,name,filters=liveReportFilters){
  if(typeof operationalReportNames!=='undefined'&&operationalReportNames.includes(name))return businessReportData(snapshot,name,filters);
@@ -27,6 +27,11 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
  if(name==="Correction History")return {columns:["Reversal","Original","Date","Reason"],rows:(snapshot.corrections||[]).filter(row=>dated(row)>=start&&dated(row)<=end).map(row=>[row.id.slice(0,8),row.source_id.slice(0,8),dated(row),row.reason])};
  if(name==="Sale")return history(period.filter(row=>["sale","sale_return"].includes(effective(row)?.kind)));
  if(name==="Purchase")return history(period.filter(row=>["purchase","purchase_return"].includes(effective(row)?.kind)));
+ if(name==='Expense Breakdown'){
+  const groups=new Map();for(const row of period){const source=effective(row);const amount=journalFor(row).filter(j=>j.account==='expense').reduce((sum,j)=>sum+j.debit_minus_credit,0);if(!amount)continue;
+   const category=source?.kind==='expense'?(snapshot.expense_categories?.find(c=>c.id===source.expense_category_id)?.name||'Uncategorised'):source?.kind==='stock_loss'?'Inventory losses':source?.kind==='loan_repayment'?'Loan interest':'Other expenses';groups.set(category,(groups.get(category)||0)+amount);
+  }return {columns:['Category','Expense amount'],rows:[...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,amount])=>[name,cash(amount)]),sources:period.filter(row=>journalFor(row).some(j=>j.account==='expense')&&!row.voided&&row.kind!=='reversal')};
+ }
  if(name==="Expense")return history(period.filter(row=>effective(row)?.kind==="expense"));
  if(name==="Party Statement")return {columns:["Party","Type","Outstanding as of "+end],rows:snapshot.parties.filter(party=>!filters.party||party.id===filters.party).map(party=>[
   party.name,party.kind,cash(through.filter(row=>effective(row)?.party_id===party.id).reduce((sum,row)=>sum+journalFor(row).filter(line=>line.account===(party.kind==="customer"?"receivable":"payable")).reduce((total,line)=>total+Number(line.debit_minus_credit)*(party.kind==="customer"?1:-1),0),0)),
@@ -74,7 +79,8 @@ async function renderLiveReports(requested){
  if(location.hash!==hash||liveWorkspace?.id!==entity.id)return;
  if(error){workspace.innerHTML='<div class="panel">Reports are unavailable. Apply Query 9, then reload.</div>';return;}
  liveBooks=snapshot;
- const operational=operationalReportNames.includes(name),ageing=name.endsWith('Ageing');
+ const operational=operationalReportNames.includes(name),ageing=name.endsWith('Ageing'),expenseBreakdown=name==='Expense Breakdown';
+ if(expenseBreakdown)liveReportFilters.party='';
  const statuses=ageing?['All outstanding','Overdue','Not yet due','Missing due date']:['All','Pending','Partially completed','Completed',...(name==='Sales Order Status'?['Awaiting challan invoice']:[])];
  if(operational&&!statuses.includes(liveReportFilters.status))liveReportFilters.status=statuses[0];
  const partyKind=name==='Customer Ageing'||name==='Sales Order Status'?'customer':name==='Supplier Ageing'||name==='Purchase Order Status'?'supplier':null;
@@ -83,7 +89,7 @@ async function renderLiveReports(requested){
  workspace.innerHTML='<div class="report-layout"><nav class="catalogue" aria-label="Reports">'+liveReportNames.map(label=>'<a href="'+reportLink(label)+'" '+(label===name?'aria-current="page"':"")+'>'+label+'</a>').join("")+
   '</nav><div><div class="panel title"><h1>'+escape(name)+'</h1><button id="live-report-export">Export CSV</button></div>'+
   '<div class="panel filters">'+(ageing?'':'<label>From<input id="report-from" type="date" value="'+liveReportFilters.from+'"></label>')+'<label>'+(ageing?'As of':'Through')+'<input id="report-to" type="date" value="'+(liveReportFilters.to||(ageing?businessDate():''))+'"></label>'+
-  selectField("Party","report-party",[["","All parties"],...parties.map(party=>[party.id,party.name])],liveReportFilters.party)+(operational?selectField('Status','business-report-status',statuses.map(s=>[s,s]),liveReportFilters.status):'')+'</div>'+
+  (expenseBreakdown?'':selectField("Party","report-party",[["","All parties"],...parties.map(party=>[party.id,party.name])],liveReportFilters.party))+(operational?selectField('Status','business-report-status',statuses.map(s=>[s,s]),liveReportFilters.status):'')+'</div>'+
   '<div id="business-report-summary"></div><div class="panel" id="live-report-data"></div><p class="muted">'+(operational?'Order status shows current conversion progress. Ageing uses the selected as-of date and saved due dates.':'Balance Sheet, Trial Balance, Party Statement and Stock Summary show balances through the end date. Other reports use the selected date range.')+'</p></div></div>';
  let report;
  const draw=()=>{

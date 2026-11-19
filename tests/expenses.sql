@@ -1,0 +1,41 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Expenses','Expenses','','Trading / Distribution','1 April');
+do $$
+declare e uuid;other uuid;cash uuid;bank uuid;category uuid;plan uuid;occ uuid;paid uuid;request uuid:=gen_random_uuid();payload jsonb;before_state jsonb;backup jsonb;restored uuid;
+begin
+ select id into e from sahay.entities where name='Expenses';select id into cash from sahay.money_accounts where entity_id=e and kind='cash';select id into bank from sahay.money_accounts where entity_id=e and kind='bank';
+ perform public.sahay_post(e,gen_random_uuid(),'{"kind":"opening","amount":100000,"account":"cash"}');
+ category:=public.sahay_expenses(e,gen_random_uuid(),'category','{"name":"Rent"}');
+ payload:=jsonb_build_object('category_id',category,'name','Monthly rent','date','2027-01-31','frequency','monthly','count',3,'amount',10000);
+ plan:=public.sahay_expenses(e,request,'plan',payload);
+ if public.sahay_expenses(e,request,'plan',payload)<>plan or (select count(*) from sahay.expense_occurrences where plan_id=plan)<>3 then raise exception 'Plan retry duplicated occurrences';end if;
+ if (select array_agg(due_date order by due_date) from sahay.expense_occurrences where plan_id=plan)<>ARRAY['2027-01-31'::date,'2027-02-28'::date,'2027-03-31'::date] then raise exception 'Monthly anchoring failed';end if;
+ if (select count(*) from sahay.postings where entity_id=e)<>1 then raise exception 'Plan posted money automatically';end if;
+ select id into occ from sahay.expense_occurrences where plan_id=plan order by due_date limit 1;
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_expenses(e,gen_random_uuid(),'pay',jsonb_build_object('id',occ,'account_id',bank,'amount',10000,'note','No bank funds'));raise exception 'Expected insufficient account funds';exception when others then if sqlerrm not in ('Insufficient funds','Insufficient funds in the selected account') then raise;end if;end;
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Failed payment changed occurrence';end if;
+ request:=gen_random_uuid();payload:=jsonb_build_object('id',occ,'account_id',cash,'amount',8000,'note','Actual agreed rent');paid:=public.sahay_expenses(e,request,'pay',payload);
+ if public.sahay_expenses(e,request,'pay',payload)<>paid or (select status from sahay.expense_occurrences where id=occ)<>'paid'
+  or (select expense_note from sahay.postings where id=paid)<>'Actual agreed rent' or (select expense_category_id from sahay.postings where id=paid)<>category then raise exception 'Payment retry or metadata failed';end if;
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_expenses(e,gen_random_uuid(),'pay',payload);raise exception 'Expected duplicate occurrence rejection';exception when others then if sqlerrm<>'Occurrence is already paid' then raise;end if;end;
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Duplicate payment changed data';end if;
+ backup:=public.sahay_backup(e);restored:=public.sahay_restore_backup(e,gen_random_uuid(),backup);
+ if public.sahay_accounting_snapshot(e)->'balances'<>public.sahay_accounting_snapshot(restored)->'balances' or (select count(*) from sahay.expense_occurrences where entity_id=restored and status='paid')<>1 then raise exception 'Expense backup restore lost links';end if;
+ begin perform public.sahay_restore_backup(e,gen_random_uuid(),jsonb_set(backup,ARRAY['postings',(select (ord-1)::text from jsonb_array_elements(backup->'postings') with ordinality v(row,ord) where row->>'id'=paid::text),'expense_category_id'],to_jsonb(gen_random_uuid()::text)));raise exception 'Expected corrupt category rejection';exception when others then if sqlerrm<>'Backup contains a missing reference' then raise;end if;end;
+ perform public.sahay_void_posting(e,paid,'Wrong actual rent');
+ if (select status from sahay.expense_occurrences where id=occ)<>'pending' or (select posting_id from sahay.expense_occurrences where id=occ) is not null then raise exception 'Reversal did not reopen occurrence';end if;
+ perform public.sahay_expenses(e,gen_random_uuid(),'skip',jsonb_build_object('id',occ));
+ begin perform public.sahay_expenses(e,gen_random_uuid(),'pay',payload);raise exception 'Expected skipped payment rejection';exception when others then if sqlerrm<>'Resume this occurrence before recording a payment' then raise;end if;end;
+ perform public.sahay_expenses(e,gen_random_uuid(),'resume',jsonb_build_object('id',occ));perform public.sahay_expenses(e,gen_random_uuid(),'reschedule',jsonb_build_object('id',occ,'date','2027-02-04'));
+ if (select original_due_date from sahay.expense_occurrences where id=occ)<>'2027-01-31' or (select due_date from sahay.expense_occurrences where id=occ)<>'2027-02-04' then raise exception 'Rescheduling lost original date';end if;
+ perform sahay.validate_expense_plans(e);
+ update sahay.memberships set role='Accountant';begin perform public.sahay_expenses(e,gen_random_uuid(),'skip',jsonb_build_object('id',occ));raise exception 'Accountant changed occurrence';exception when insufficient_privilege then null;end;update sahay.memberships set role='Owner';
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);perform public.sahay_initial_setup('Other expenses','Other expenses','','Trading / Distribution','1 April');select id into other from sahay.entities where name='Other expenses';
+ begin perform public.sahay_expenses(other,gen_random_uuid(),'skip',jsonb_build_object('id',occ));raise exception 'Foreign occurrence changed';exception when others then if sqlerrm<>'Expense occurrence unavailable' then raise;end if;end;
+ raise notice 'Expense categories, month-end plans, payment retry, funds, reversal, reschedule, restore and access passed';
+end $$;
+rollback;

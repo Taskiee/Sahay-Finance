@@ -83,3 +83,8 @@ test('monthly inventory losses reverse as expenses without counting as product s
  const value=structuredClone(snapshot);value.postings.push({id:'loss',kind:'stock_loss',item_id:'item',amount:10000,cost:10000,units:1,created_at:'2026-11-15T12:00:00Z'});
  assert.equal(model(value).stockLosses,10000);value.ledger_postings=[...value.postings,{id:'reverse-loss',kind:'reversal',source_id:'loss',created_at:'2026-11-17T12:00:00Z'}];assert.equal(model(value).stockLosses,0);assert.equal(model(value).products[0].sales,40000);
 });
+
+test('expense occurrences enter the forecast once until paid or skipped',()=>{
+ const value=structuredClone(snapshot);value.cash_plans=[];value.payment_dates=[];value.expense_plans=[{id:'rent',name:'Rent'}];value.expense_occurrences=[{id:'o1',plan_id:'rent',status:'pending',due_date:'2026-11-20',amount:10000},{id:'o2',plan_id:'rent',status:'paid',due_date:'2026-11-21',amount:10000},{id:'o3',plan_id:'rent',status:'skipped',due_date:'2026-11-22',amount:10000}];
+ const result=model(value);assert.equal(result.base.payments,10000);assert.equal(result.base.events[0].route,'expense/pay/o1');value.expense_occurrences[0].status='paid';assert.equal(model(value).base.payments,0);
+});

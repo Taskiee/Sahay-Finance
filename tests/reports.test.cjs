@@ -53,3 +53,8 @@ test('stock summary and stock movement report include opening stock and reversed
  const summary=vm.runInContext('liveReportData(snapshot,"Stock summary",{to:"2026-11-30"})',context);assert.equal(summary.rows[0][1],10);assert.equal(summary.rows[0][2],'100');
  const movements=vm.runInContext('liveReportData(snapshot,"Stock Movement",{from:"2026-11-01",to:"2026-11-30"})',context);assert.equal(movements.rows[0][4],10);assert.equal(movements.rows[1][4],-3);assert.equal(movements.rows[2][4],3);
 });
+
+test('expense breakdown reconciles categories, inventory losses, loan interest and reversals',()=>{
+ context.snapshot={parties:[],items:[],postings:[],expense_categories:[{id:'rent',name:'Rent'}],ledger_postings:[{id:'rent-post',kind:'expense',expense_category_id:'rent',amount:10000,created_at:'2026-11-19T00:00:00Z',voided:true},{id:'rent-reverse',kind:'reversal',source_id:'rent-post',amount:10000,created_at:'2026-11-20T00:00:00Z'},{id:'stock',kind:'stock_loss',amount:2000,created_at:'2026-11-19T00:00:00Z'},{id:'loan',kind:'loan_repayment',amount:7000,created_at:'2026-11-19T00:00:00Z'}],journal:[{posting_id:'rent-post',account:'expense',debit_minus_credit:10000},{posting_id:'rent-reverse',account:'expense',debit_minus_credit:-10000},{posting_id:'stock',account:'expense',debit_minus_credit:2000},{posting_id:'loan',account:'expense',debit_minus_credit:1000}]};
+ const r=vm.runInContext('liveReportData(snapshot,"Expense Breakdown",{from:"2026-11-01",to:"2026-11-30"})',context);assert.equal(r.rows.find(row=>row[0]==='Rent')[1],'0');assert.equal(r.rows.find(row=>row[0]==='Inventory losses')[1],'20');assert.equal(r.rows.find(row=>row[0]==='Loan interest')[1],'10');assert.equal(r.rows.reduce((sum,row)=>sum+Number(row[1]),0),30);
+});

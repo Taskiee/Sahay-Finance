@@ -48,6 +48,11 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     eventGroups.get(key).cents+=row.kind==='sale'?row.open:-row.open;
   }
   const events=[...eventGroups.values()];
+  for(const occurrence of snapshot.expense_occurrences||[]){
+    if(occurrence.status!=='pending')continue;
+    const plan=snapshot.expense_plans?.find(p=>p.id===occurrence.plan_id);
+    if(plan)events.push({id:occurrence.id,label:plan.name,date:occurrence.due_date,cents:-Number(occurrence.amount),source:'Recurring expense plan',route:'expense/pay/'+occurrence.id});
+  }
   for(const schedule of snapshot.loan_schedule||[]){
     if(schedule.cancelled)continue;
     const loan=snapshot.loans?.find(l=>l.id===schedule.loan_id);
@@ -72,7 +77,7 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     });
     return { events: included, days, closing: balance, shortfall: days.find(day => day.balance < 0),
       receipts: included.filter(event => event.cents > 0).reduce((sum, event) => sum + event.cents, 0),
-      payments: -included.filter(event => event.cents < 0).reduce((sum, event) => sum + event.cents, 0) };
+      payments: Math.abs(included.filter(event => event.cents < 0).reduce((sum, event) => sum + event.cents, 0)) };
   }
   const monthStart = asOf.slice(0, 7) + "-01";
   const inMonth = posting => {
