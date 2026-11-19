@@ -1,11 +1,13 @@
 # Activate the shared Ask Sahay assistant
 
-Run **Query 22.sql once, after Query 21**. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
+Run **Query 23.sql once, after Query 22**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
 
 Ask Sahay now uses one conversation; there is no answer-mode selector. This milestone connects:
 
-- Credit sales and credit purchases using saved parties/items and exact due dates.
+- Credit sales/purchases using saved parties/items and exact due dates, or fully settled cash/bank sales/purchases using a named account.
 - Standalone paid expenses using an explicit amount, saved category and saved money account.
+- Payments against one saved pending recurring expense occurrence, with its actual amount and account.
+- Expected collection/payment dates for one open document, preserving issued due dates.
 - Customer collections against one outstanding invoice.
 - Supplier payments against one outstanding purchase bill.
 - “Explain my finances” with posted cash, bank, dues, inventory, this month’s sales/costs/expenses/profit, overdue amounts and the next seven days’ dues.
@@ -19,11 +21,21 @@ Examples (use names saved in your business):
 
 > Pay INR 600 to Heera Stores from Main bank against bill [reference].
 
+> Book a purchase of 2 Cooking Oil bottles from Heera Stores at INR 60 each, fully paid from Main bank today.
+
+> Update the expected collection date for Meera Stores invoice [reference] to [an exact future date].
+
+> Pay the Monthly rent occurrence due [exact due date], actual amount INR 500, from Main bank today.
+
 > Explain my finances.
 
 Missing details remain in a structured pending task, so “Cash” can answer an account question without retyping the expense. A financial question can be asked while an entry is pending. Review every field before selecting **Confirm**. The assistant never posts merely because a message was sent. Changes to a pending draft cancel the previous review; a cancelled/replaced draft cannot be confirmed. Confirmation is idempotent and rechecks permissions, funds, source outstanding, stock and review version. Refresh a stale review and check it again.
 
-Expenses, collections and supplier payments currently post **today only**. Credit sales/purchases remain separate from cash/bank settlement. Collections/payments allocate to one document; where a party has several open documents, give its reference. A standalone expense does not settle a recurring expense occurrence: use Expenses → Review & pay for an existing recurring plan. General notes for collections/payments are review context, not a dedicated persisted payment-note field. These boundaries appear in the relevant review/support text.
+Expenses, collections, supplier payments and full cash/bank settlements post **today only**. A fully settled sale/purchase creates the document and full receipt/payment atomically; insufficient funds or a failed settlement leaves neither a partial document nor stock movement. Partial settlement within a new document request remains unsupported: create a credit document, then record a collection/payment separately.
+
+Expected-date changes affect only outstanding document lines and the cash forecast. Original due dates stay unchanged. No receipt/payment is created. Changes to source balances/dates/notes require a refreshed review. An omitted promise note preserves existing notes; an explicit note replaces them.
+
+Recurring expense payment selects exactly one Pending occurrence by plan name and due date/reference. Enter the actual amount and account explicitly. Confirmation links the expense posting and marks the occurrence Paid, removing its pending forecast commitment. It cannot be paid twice; reversal through the existing expense screen returns it to Pending. Standalone expenses remain separate. General collection/payment notes remain review context, not a dedicated persisted payment-note field.
 
 Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, returns, master creation, stock adjustments, transfers, corrections and multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
 
@@ -37,4 +49,4 @@ The provider key stays on Vercel. The model produces named arguments; the server
 
 ## Verification
 
-Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 22; no live business entry was posted by these tests.
+Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 23; no live business entry was posted by these tests.

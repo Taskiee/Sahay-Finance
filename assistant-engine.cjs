@@ -15,9 +15,10 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!=='bookkeeping_assistant')throw new Error('The assistant could not prepare a supported response. No entry was posted.');
   let args;try{args=JSON.parse(calls[0].function.arguments);}catch{throw new Error('The assistant response was incomplete. Please retry.');}
-  if(ambiguousDueDate(input.question)&&['sale','purchase'].includes(args?.action))args.due_date='';
+  if(ambiguousDueDate(input.question)){if(['sale','purchase'].includes(args?.action))args.due_date='';if(args?.action==='expected_date')args.expected_date='';}
+  if(args?.action==='expense'&&/\b(recurring|scheduled|occurrence)\b/i.test(input.question))args.action='recurring_expense';
   let result=interpretAssistant(args,snapshot,today,input.task);
-  if(args.action==='expense'&&/\b(recurring|scheduled|occurrence)\b/i.test(input.question))result={text:'To settle a recurring expense occurrence, open Expenses and use Review & pay. No entry was posted.',links:[{label:'Open Expenses',route:'expense'}]};
+  if(result.proposal&&['settled_sale','settled_purchase','expected_date','recurring_expense'].includes(result.proposal.kind)&&Number(cap.version||0)<3)throw new Error('Apply Query 23 to enable settlements, expected dates and recurring expense payments.');
   if((result.task||result.cancel)&&body.replace_request)result.supersedes=body.replace_request;
   if(result.cancel)result.task=null;
   result.assistant_version=2;

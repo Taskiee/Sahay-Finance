@@ -227,7 +227,7 @@ async function requestSahayAnswer({ question, files, signal }) {
     return sahayFinanceOverview(data,businessDate(),question);
   }
   const knownDashboard=/attention|weekly (?:business )?review|short|forecast|scenario|comparison|projected|reorder|stock|profit|margin|cash|owe|dues|balance|overdue|follow up|bills? .*due/i.test(question);
-  if(question && entity && (isSahaySaleIntent(question)||(sahayChat.assistantTask&&!/^(?:what|why|how|show|explain|which)\b/i.test(question))||(!knownDashboard&&sahayAI.status?.enabled)))return requestSahayAISale(question,signal);
+  if(question && entity && (/\b(?:change|update|confirm|move|reschedule)\b/i.test(question)||isSahaySaleIntent(question)||(sahayChat.assistantTask&&!/^(?:what|why|how|show|explain|which)\b/i.test(question))||(!knownDashboard&&sahayAI.status?.enabled)))return requestSahayAISale(question,signal);
   if(question && entity){
     const {data,error}=await liveAuth.client.rpc('sahay_dashboard_snapshot',{p_entity:entity.id});
     if(error||!data||liveWorkspace?.id!==entity.id)throw new Error('Could not refresh business figures.');
