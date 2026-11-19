@@ -7,15 +7,15 @@ async function loadSahayAIStatus(){
 }
 function sahayAIModeHTML(){
  if(!liveWorkspace)return '';
- return '<label>Answer mode<select id="sahay-ai-mode" '+(sahayChat.pending?'disabled':'')+'><option value="dashboard" '+(!sahayChat.aiSales?'selected':'')+'>Dashboard & files</option><option value="sales" '+(sahayChat.aiSales?'selected':'')+'>AI · prepare credit sale</option></select></label>'+
-  '<p class="muted">'+(sahayAI.status?.enabled?'AI sale drafts use Groq. Review before posting.':'AI sale entry needs the owner’s setup. Dashboard answers and file reading remain available.')+'</p>';
+ return '<div class="chat-mode"><label>Answer mode<select id="sahay-ai-mode" '+(sahayChat.pending?'disabled':'')+'><option value="dashboard" '+(!sahayChat.aiSales?'selected':'')+'>Dashboard & files</option><option value="sales" '+(sahayChat.aiSales?'selected':'')+'>AI · prepare credit sale</option></select></label>'+
+  '<p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Credit sale entry ready · Review before posting.':'Dashboard and files are available. AI sale entry needs setup.')+'</p></div>';
 }
 function sahaySaleCard(turn,index){
  const draft=turn.answer.draft;if(!draft)return '';
  const invoice=turn.invoice_id||turn.answer.invoice_id;
- if(invoice)return '<div class="panel"><strong>Sale saved</strong><p>'+buttonLink('invoice/view/'+invoice,'Open saved invoice')+'</p></div>';
+ if(invoice)return '<div class="chat-sale-card chat-sale-saved"><div class="chat-sale-success"><span aria-hidden="true">✓</span><strong>Sale saved</strong></div><p>'+buttonLink('invoice/view/'+invoice,'Open saved invoice')+'</p></div>';
  const review=draft.review,disabled=sahayChat.pending||turn.saleBusy||liveWorkspace?.role==='Accountant';
- return '<div class="panel"><h3>Review credit sale</h3><p>Customer · '+escape(review.party_name)+'</p><p>Due date · '+escape(review.due_date)+'</p>'+dashboardTable(['Item','Quantity','Price/unit','Amount'],review.lines.map(line=>[escape(line.name)+'<br><small>Available stock · '+escape(line.stock_units)+'</small>',line.units,booksMoney(line.price),booksMoney(line.units*line.price)]))+'<p><strong>Total · '+booksMoney(review.total)+'</strong></p><p>On credit · No receipt recorded. Tax-free amounts under the current billing model.</p><p>'+escape(turn.saleError||'Nothing has been posted.')+'</p><button type="button" class="primary" data-ai-sale="confirm" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Confirm Sale</button> <button type="button" data-ai-sale="review" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Refresh review</button></div>';
+ return '<div class="chat-sale-card"><h3>Review credit sale</h3><p>Customer · '+escape(review.party_name)+'</p><p>Due date · '+escape(review.due_date)+'</p>'+dashboardTable(['Item','Quantity','Price/unit','Amount'],review.lines.map(line=>[escape(line.name)+'<br><small>Available stock · '+escape(line.stock_units)+'</small>',line.units,booksMoney(line.price),booksMoney(line.units*line.price)]))+'<p><strong>Total · '+booksMoney(review.total)+'</strong></p><p>On credit · No receipt recorded. Tax-free amounts under the current billing model.</p><p>'+escape(turn.saleError||'Nothing has been posted.')+'</p><button type="button" class="primary" data-ai-sale="confirm" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Confirm Sale</button> <button type="button" data-ai-sale="review" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Refresh review</button></div>';
 }
 function wireSahayAI(){
  sahayPanel.querySelector('#sahay-ai-mode')?.addEventListener('change',event=>{sahayChat.aiSales=event.target.value==='sales';renderSahayChat();});

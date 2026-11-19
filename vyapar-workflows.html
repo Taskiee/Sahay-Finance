@@ -99,24 +99,66 @@
     .settings-open > aside, .settings-open #business-header, .settings-open #storage-notice, .settings-open #sahay-chat { display: none; }
     #business-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .app-content { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    #sahay-chat { width: clamp(265px, 26vw, 380px); background: white; border-left: 1px solid #d5dce3; padding: 14px; align-self: start; }
-    #sahay-chat h2 { margin: 0; font-size: 18px; }
-    #sahay-chat form { display: grid; gap: 8px; margin-top: 12px; padding: 10px; border: 1px solid #c8d2df; border-radius: 18px; box-shadow: 0 1px 3px #0001; }
-    #sahay-chat textarea { width: 100%; min-height: 76px; resize: vertical; border: 0; padding: 4px; font: inherit; color: inherit; background: transparent; }
-    .chat-actions { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; }
-    .chat-actions button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; padding: 0; font-size: 21px; }
+    #sahay-chat { width: clamp(265px, 26vw, 380px); min-width: 0; height: calc(100dvh - 110px); min-height: min(500px, calc(100dvh - 110px)); background: #fff; border-left: 1px solid #dce3ec; padding: 0; align-self: start; position: sticky; top: 10px; display: flex; flex-direction: column; color: #243149; }
+    #sahay-chat[hidden] { display: none; }
+    .chat-heading { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 10px; flex-shrink: 0; }
+    .chat-heading-title { display: flex; gap: 9px; align-items: center; }
+    .chat-brand-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 9px; background: #fbeaf0; color: #c91f49; font-size: 21px; }
+    #sahay-chat h2 { margin: 0; font-size: 18px; letter-spacing: -.3px; }
+    #close-sahay { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; border-radius: 8px; background: #f4f6f9; color: #65748b; }
+    .chat-intro { margin: 0; padding: 0 16px 12px; font-size: 12px; line-height: 1.5; color: #68768b; flex-shrink: 0; }
+    .chat-suggestions { margin: 0 16px 12px; flex-shrink: 0; }
+    .chat-suggestions summary { font-size: 11px; font-weight: 600; color: #6b778b; cursor: pointer; padding-bottom: 6px; }
+    .chat-suggestions > div { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chat-suggestions button { padding: 7px 9px; border-radius: 9px; border-color: #e0e6ee; background: #fafbfc; text-align: left; font-size: 12px; line-height: 1.35; }
+    .chat-suggestions button:hover { border-color: #d4a7b5; background: #fdf5f8; }
+    .chat-mode { margin: 0 16px; padding: 10px 12px; background: #f7f9fc; border: 1px solid #e8edf3; border-radius: 10px; flex-shrink: 0; }
+    .chat-mode label { display: grid; font-size: 10px; font-weight: 600; color: #68768b; gap: 5px; }
+    .chat-mode select { width: 100%; min-width: 0; padding: 7px 9px; border-color: #dce3ed; border-radius: 7px; font-size: 12px; font-weight: 500; color: #243149; }
+    .chat-connection { margin: 7px 0 0; color: #6b778b; font-size: 10px; line-height: 1.5; }
+    .chat-status-dot { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: #24916b; }
+    .chat-log-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px 8px; font-size: 11px; font-weight: 600; color: #68768b; flex-shrink: 0; }
+    #clear-sahay { padding: 3px 0; border: 0; background: transparent; color: #7b8494; font-size: 10px; font-weight: 400; }
+    #clear-sahay:hover { color: #b71c43; }
+    .chat-log { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 14px 14px; }
+    .chat-turn { background: transparent; padding: 0; min-width: 0; flex-shrink: 0; font-size: 12px; line-height: 1.6; }
+    .chat-question { margin-left: 22px; border-radius: 12px 12px 3px 12px; padding: 10px 12px; background: #faedf2; color: #543544; }
+    .chat-reply { margin-top: 8px; padding: 11px 12px; border: 1px solid #e5eaf1; border-radius: 3px 12px 12px 12px; background: #fff; }
+    .chat-speaker { display: block; margin-bottom: 5px; color: #9b6074; font-size: 10px; font-weight: 650; letter-spacing: .04em; }
+    .chat-reply > .chat-speaker { color: #68768b; }
+    #sahay-chat .chat-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .chat-source-file { display: block; margin-top: 5px; font-size: 10px; overflow-wrap: anywhere; }
+    .chat-source-link { margin: 8px 0 0; font-size: 11px; }
+    .chat-sale-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; min-width: 0; }
+    .chat-sale-card h3 { margin: 0; font-size: 13px; }
+    .chat-sale-card p { margin: 0; }
+    .chat-sale-card .button, .chat-sale-card button { display: inline-flex; justify-content: center; align-items: center; min-height: 32px; padding: 6px 9px; font-size: 11px; border-radius: 7px; line-height: 1.4; }
+    .chat-sale-card th, .chat-sale-card td { padding: 6px; font-size: 10px; }
+    .chat-sale-saved { background: #f1faf6; border-color: #d2eadf; }
+    .chat-sale-success { display: flex; align-items: center; gap: 7px; color: #217253; }
+    .chat-sale-success > span { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: #dff1e7; }
+    #sahay-chat form { display: grid; gap: 8px; margin: 0 14px 14px; padding: 11px; flex-shrink: 0; border: 1px solid #d6deea; border-radius: 16px; box-shadow: 0 3px 12px #23375a09; }
+    #sahay-chat form:focus-within { border-color: #9fadc3; box-shadow: 0 0 0 3px #355d950b; }
+    #sahay-chat textarea { width: 100%; min-height: 65px; max-height: 140px; resize: vertical; border: 0; padding: 2px; font: inherit; font-size: 12px; line-height: 1.6; color: inherit; background: transparent; border-radius: 0; }
+    #sahay-chat textarea:focus { outline: none; }
+    #sahay-chat textarea::placeholder { color: #8b95a5; }
+    #sahay-chat button:focus-visible, #sahay-chat a:focus-visible, #sahay-chat select:focus-visible { outline: 2px solid #345c91; outline-offset: 2px; }
+    .chat-actions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+    .chat-actions button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; padding: 0; font-size: 21px; border-color: #e0e5ed; }
     .chat-actions button:disabled { opacity: .45; cursor: default; }
-    #attach-sahay { margin-inline-start: 12px; padding-bottom: 4px; }
+    .chat-actions [role=status] { font-size: 10px; color: #7a8698; overflow-wrap: anywhere; }
+    #attach-sahay { margin-inline-start: 0; padding-bottom: 4px; background: #f8fafc; }
+    #dictate-sahay { border-color: transparent; color: #6c7688; }
+    #dictate-sahay[aria-pressed=true] { background: #faeaf0; color: #c91f49; }
+    #send-sahay { border-color: #c91f49; }
     .chat-files { display: flex; flex-wrap: wrap; gap: 5px; }
-    .chat-file { max-width: 100%; overflow-wrap: anywhere; background: #edf2f8; border-radius: 12px; padding: 3px 6px; }
+    .chat-file { max-width: 100%; overflow-wrap: anywhere; background: #edf2f8; border-radius: 9px; padding: 3px 6px; font-size: 11px; }
     .chat-file button { padding: 0 4px; }
-    .chat-error { color: #a51940; margin: 0; }
+    #sahay-chat form small { font-size: 10px; line-height: 1.5; color: #7a8698; }
+    .chat-error { color: #a51940; margin: 0; font-size: 11px; line-height: 1.5; }
     .chat-error:empty { display: none; }
     .chat-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .chat-log { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
-    .chat-turn { background: #f0f3f7; padding: 10px; }
-    .chat-turn p { margin: 0 0 5px; }
-    @media (max-width: 760px) { .app-content { grid-template-columns: minmax(0, 1fr); } #sahay-chat { width: 100%; grid-row: 1; } }
+    @media (max-width: 760px) { .app-content { grid-template-columns: minmax(0, 1fr); } #sahay-chat { width: 100%; grid-row: 1; height: min(740px, calc(100dvh - 24px)); min-height: min(480px, calc(100dvh - 24px)); position: relative; top: 0; } }
     .settings-open .workspace { padding: 0; }
     .settings-shell { min-height: 100vh; display: grid; grid-template-columns: clamp(190px, 17vw, 320px) minmax(0, 1fr); background: #f8f7f7; }
     .settings-navigation { background: #1b1f2e; color: white; padding: 18px 0 18px 6px; }

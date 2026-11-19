@@ -113,17 +113,17 @@ function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
   const questions = live ? (sahayChat.aiSales ? ["Prepare a credit sale"] : ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"]) : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
-  sahayPanel.innerHTML = `<div class="title"><h2>Ask Sahay</h2><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <p class="muted">${live ? (sahayChat.aiSales ? "Prepare a credit-sale draft from saved records. Review and confirm before posting." : "Answers use this business’s posted records.") : "Answers use the app’s sample dashboard figures."}</p>
-    <div class="filters" aria-label="Suggested questions">${questions.map(question =>
-      `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
+  sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
+    <p class="chat-intro">${live ? (sahayChat.aiSales ? "Prepare a credit-sale draft from saved records. Review and confirm before posting." : "Answers use this business’s posted records.") : "Answers use the app’s sample dashboard figures."}</p>
+    <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
+      `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
     ${sahayAIModeHTML()}
-    <button type="button" id="clear-sahay" ${sahayChat.pending || sahayChat.turns.some(turn=>turn.saleBusy) ? "disabled" : ""}>Clear conversation</button>
+    <div class="chat-log-heading"><span>Conversation</span><button type="button" id="clear-sahay" ${sahayChat.pending || sahayChat.turns.some(turn=>turn.saleBusy) ? "disabled" : ""}>Clear conversation</button></div>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
-      `<article class="chat-turn"><p class="chat-message"><strong>You</strong> · ${escape(turn.question || "Attachments")}</p>
-      ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p class="chat-message"><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
+      `<article class="chat-turn"><div class="chat-question"><span class="chat-speaker">You</span><p class="chat-message">${escape(turn.question || "Attachments")}</p>${turn.files.map(name => `<span class="chat-source-file">${escape(name)}</span>`).join("")}</div>
+      <div class="chat-reply"><span class="chat-speaker">Sahay</span><p class="chat-message">${escape(turn.answer.text)}</p>
       ${sahaySaleCard(turn,index)}
-      ${turn.answer.links.map((link, linkIndex) => `<p><a href="#${escape(link.route)}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</article>`).join("")}</div>
+      ${turn.answer.links.map((link, linkIndex) => `<p class="chat-source-link"><a href="#${escape(link.route)}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</div></article>`).join("")}</div>
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
