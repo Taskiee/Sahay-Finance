@@ -1,0 +1,5 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+async function reader(){return import('../tooling/attachments/ocr-helpers.mjs');}
+function png(width,height){const bytes=new Uint8Array(24);bytes.set([137,80,78,71,13,10,26,10]);const view=new DataView(bytes.buffer);view.setUint32(16,width);view.setUint32(20,height);return bytes;}
+test('image limits reject oversized and malformed headers before decoding',async()=>{const{imageDimensions}=await reader();assert.deepEqual(imageDimensions(png(1200,400),'png'),{width:1200,height:400});assert.throws(()=>imageDimensions(png(10000,10000),'png'),/pixel limit/);assert.throws(()=>imageDimensions(png(0,400),'png'),/dimensions/);assert.throws(()=>imageDimensions(new Uint8Array(24),'png'),/Invalid PNG/);assert.throws(()=>imageDimensions(new Uint8Array([255,216,255,192,0,255]),'jpg'),/Invalid JPEG/);});
+test('JPEG dimensions are read from baseline and progressive frame headers',async()=>{const{imageDimensions}=await reader();for(const marker of [192,194]){const bytes=new Uint8Array([255,216,255,marker,0,8,8,1,144,4,176,3]);assert.deepEqual(imageDimensions(bytes,'jpeg'),{width:1200,height:400});}});

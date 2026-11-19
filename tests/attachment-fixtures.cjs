@@ -8,3 +8,12 @@ function pdf(text='Customer collection INR 12000 due 15 November.'){
  let out='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=Buffer.byteLength(out);out+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';return Buffer.from(out);
 }
 module.exports={word,excel,pdf,zip};
+function scannedPdf(jpeg,width,height,pages=1){
+ const content=Buffer.from('q 600 0 0 '+Math.round(600*height/width)+' 6 450 cm /Im0 Do Q');
+ const objects=[Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),Buffer.from('<< /Type /Pages /Kids ['+Array.from({length:pages},(_,i)=>(i===0?3:5+i)+' 0 R').join(' ')+'] /Count '+pages+' >>'),Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>'),Buffer.concat([Buffer.from('<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'),jpeg,Buffer.from('\nendstream')]),Buffer.concat([Buffer.from('<< /Length '+content.length+' >>\nstream\n'),content,Buffer.from('\nendstream')])];
+ for(let i=1;i<pages;i++)objects.push(objects[2]);
+ const parts=[Buffer.from('%PDF-1.4\n')],offsets=[0];let size=parts[0].length;
+ objects.forEach((object,i)=>{offsets.push(size);const p=Buffer.concat([Buffer.from((i+1)+' 0 obj\n'),object,Buffer.from('\nendobj\n')]);parts.push(p);size+=p.length;});
+ parts.push(Buffer.from('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+size+'\n%%EOF'));return Buffer.concat(parts);
+}
+module.exports.scannedPdf=scannedPdf;

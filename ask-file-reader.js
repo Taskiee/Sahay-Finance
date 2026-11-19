@@ -9,19 +9,22 @@ function queueSahayFiles(existing,selected){
   }
   return {files,error:errors.join(' ')};
 }
-async function readSahayFile(file){
+async function readSahayFile(file,onProgress=()=>{},{signal}={}){
   const extension=file.name.split('.').pop().toLowerCase();
-  if(!['pdf','docx','xlsx'].includes(extension))return {name:file.name,status:'unavailable',sections:[],note:/^(png|jpg|jpeg)$/.test(extension)?'Image OCR is not connected. No image content has been read.':'Legacy .doc and .xls readers are not connected. Save as .docx or .xlsx to read the content.'};
+  if(!['pdf','docx','xlsx','png','jpg','jpeg'].includes(extension))return {name:file.name,status:'unavailable',sections:[],note:'Legacy .doc and .xls readers are not connected. Save as .docx or .xlsx to read the content.'};
   if(location.protocol==='file:')return {name:file.name,status:'error',sections:[],note:'Open the hosted Sahay Finance website or local server to read files. File-preview mode cannot start the reader.'};
   return new Promise(resolve=>{
-    let worker,timer;
-    const finish=result=>{clearTimeout(timer);worker?.terminate();resolve(result);};
+    let worker,timer,finished=false;
+    const cancel=()=>finish({name:file.name,status:'error',sections:[],note:'File reading cancelled. Your draft and attachments are ready to retry.'});
+    const finish=result=>{if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);worker?.terminate();resolve(result);};
+    if(signal?.aborted){cancel();return;}
+    signal?.addEventListener('abort',cancel,{once:true});
     try{
       worker=new Worker(new URL('vendor/sahay-file-worker.js',document.baseURI),{type:'module'});
-      timer=setTimeout(()=>finish({name:file.name,status:'error',sections:[],note:'File reading timed out. Try a smaller or simpler file.'}),20000);
-      worker.onmessage=event=>finish(event.data);
+      timer=setTimeout(()=>finish({name:file.name,status:'error',sections:[],note:'File reading timed out. Try a smaller or simpler file.'}),['pdf','png','jpg','jpeg'].includes(extension)?90000:20000);
+      worker.onmessage=event=>{if(finished)return;if(event.data.type==='progress'){onProgress(event.data.message);return;}finish(event.data);};
       worker.onerror=event=>{event.preventDefault();finish({name:file.name,status:'error',sections:[],note:'The file reader could not start. Refresh the page and try again.'});};
-      file.arrayBuffer().then(buffer=>worker.postMessage({name:file.name,bytes:new Uint8Array(buffer)},[buffer])).catch(()=>finish({name:file.name,status:'error',sections:[],note:'Could not open the selected file.'}));
+      file.arrayBuffer().then(buffer=>{if(!finished)worker.postMessage({name:file.name,bytes:new Uint8Array(buffer)},[buffer]);}).catch(()=>finish({name:file.name,status:'error',sections:[],note:'Could not open the selected file.'}));
     }catch{finish({name:file.name,status:'error',sections:[],note:'File reading is unavailable in this browser.'});}
   });
 }
