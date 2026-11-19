@@ -1,0 +1,2 @@
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000080',false);
+do $$declare e uuid;r jsonb;begin select id into e from sahay.entities where name='AI upgrade';r:=public.sahay_ai_sale(e,'00000000-0000-0000-0000-000000008001','confirm',1);if r->>'invoice_id' is null or (select units from sahay.items where entity_id=e)<>0 then raise exception 'Query 20 sale draft broke after Query 21';end if;raise notice 'Existing sale draft remains confirmable after purchase upgrade';end $$;

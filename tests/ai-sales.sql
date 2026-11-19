@@ -20,7 +20,7 @@ begin
  perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','purchase','party_id',(select id from sahay.parties where entity_id=e and kind='supplier'),'item_id',i,'units',1,'amount',10000));
  begin perform public.sahay_ai_sale(e,request,'confirm',1);raise exception 'Expected source review';exception when others then if sqlerrm<>'Source data or stock changed. Refresh the review before confirming' then raise;end if;end;
  response:=public.sahay_ai_sale(e,request,'review');if (response->>'version')::integer<>2 then raise exception 'Review version not advanced';end if;
- begin perform public.sahay_ai_sale(e,request,'confirm',1);raise exception 'Expected version rejection';exception when others then if sqlerrm<>'Sale review changed. Refresh the review' then raise;end if;end;
+ begin perform public.sahay_ai_sale(e,request,'confirm',1);raise exception 'Expected version rejection';exception when others then if sqlerrm not in ('Sale review changed. Refresh the review','Transaction review changed. Refresh the review') then raise;end if;end;
  response:=public.sahay_ai_sale(e,request,'confirm',2);invoice:=(response->>'invoice_id')::uuid;
  if (select units from sahay.items where id=i)<>8 or (select count(*) from sahay.document_bundles where id=invoice)<>1 then raise exception 'Sale or stock failed';end if;
  if public.sahay_ai_sale(e,request,'confirm',2)<>response or (select units from sahay.items where id=i)<>8 then raise exception 'Confirmation retry duplicated sale';end if;
@@ -31,7 +31,7 @@ begin
  begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected accountant denial';exception when insufficient_privilege then null;end;
  begin perform public.sahay_ai_sale(e,request,'confirm',2);raise exception 'Expected accountant confirm denial';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
- begin perform public.sahay_ai_sale(e,request,'review');raise exception 'Expected other-user draft denial';exception when others then if sqlerrm<>'Sale draft unavailable for this account' then raise;end if;end;
+ begin perform public.sahay_ai_sale(e,request,'review');raise exception 'Expected other-user draft denial';exception when others then if sqlerrm not in ('Sale draft unavailable for this account','Transaction draft unavailable for this account') then raise;end if;end;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
  for idx in 1..2 loop response:=public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');end loop;
  begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected minute limit';exception when others then if sqlerrm<>'AI is busy. Wait a minute before trying again' then raise;end if;end;

@@ -112,9 +112,9 @@ function sahayAnswer(question) {
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
-  const questions = live ? (sahayChat.aiSales ? ["Prepare a credit sale"] : ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"]) : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const questions = live ? (sahayChat.aiSales ? ["Prepare a credit sale", "Prepare a credit purchase"] : ["What needs my attention this week?", "What are my cash and dues balances?", "What is my net profit?"]) : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <p class="chat-intro">${live ? (sahayChat.aiSales ? "Prepare a credit-sale draft from saved records. Review and confirm before posting." : "Answers use this business’s posted records.") : "Answers use the app’s sample dashboard figures."}</p>
+    <p class="chat-intro">${live ? (sahayChat.aiSales ? "Prepare a credit sale or purchase from saved records. Review and confirm before posting." : "Answers use this business’s posted records.") : "Answers use the app’s sample dashboard figures."}</p>
     <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
     ${sahayAIModeHTML()}
