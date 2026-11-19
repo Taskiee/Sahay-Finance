@@ -5,8 +5,7 @@ const sahayQuestions = {
   "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
   profitability: ["Which product contributes the most gross profit?"],
 };
-const sahayChat = { route: "home", turns: [], opener: null, draft: "", files: [], error: "", pending: false, listening: false };
-const sahayExtensions = /\.(pdf|png|jpe?g|xlsx?|docx?)$/i;
+const sahayChat = { route: "home", business: "sample", turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, listening: false };
 let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
@@ -118,6 +117,7 @@ function renderSahayChat() {
     <p class="muted">${live ? "Answers use this business’s posted records." : "Answers use the app’s sample dashboard figures."}</p>
     <div class="filters" aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div>
+    <button type="button" id="clear-sahay" ${sahayChat.pending ? "disabled" : ""}>Clear conversation</button>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
       `<article class="chat-turn"><p class="chat-message"><strong>You</strong> · ${escape(turn.question || "Attachments")}</p>
       ${turn.files.map(name => `<p>${escape(name)}</p>`).join("")}<p class="chat-message"><strong>Sahay</strong> · ${escape(turn.answer.text)}</p>
@@ -125,11 +125,11 @@ function renderSahayChat() {
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
-      <small>File analysis is unavailable. PDF, images, Excel and Word files can be queued in this chat.</small>` : ""}
+      <small>Reads text PDFs, .docx and .xlsx locally after sending. Images/scanned PDFs need OCR; .doc/.xls need conversion. Maximum 5 files, 5 MB each, 15 MB total. Selected does not mean read.</small>` : ""}
       <div class="chat-actions">
         <input type="file" id="sahay-files" accept=".pdf,.png,.jpg,.jpeg,.xls,.xlsx,.doc,.docx" multiple hidden>
         <button type="button" id="attach-sahay" aria-label="Attach files" ${sahayChat.pending ? "disabled" : ""}>+</button>
-        <span role="status">${sahayChat.pending ? "Sending…" : sahayChat.listening ? "Listening…" : ""}</span>
+        <span role="status">${sahayChat.pending ? (sahayChat.files.length ? "Reading files…" : "Sending…") : sahayChat.listening ? "Listening…" : ""}</span>
         <button type="button" id="dictate-sahay" aria-label="${sahayChat.listening ? "Stop dictation" : "Start dictation"}" aria-pressed="${sahayChat.listening}" ${sahayChat.pending ? "disabled" : ""}>
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
         </button>
@@ -138,6 +138,7 @@ function renderSahayChat() {
       <p class="chat-error" role="alert">${escape(sahayChat.error)}</p>
     </form>`;
   sahayPanel.querySelector("#close-sahay").addEventListener("click", closeSahayChat);
+  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];renderSahayChat();});
   sahayPanel.querySelector("#sahay-chat-form").addEventListener("submit", event => {
     event.preventDefault();
   });
@@ -149,8 +150,8 @@ function renderSahayChat() {
   picker.addEventListener("change", () => {
     if (sahayChat.pending) return;
     const files = [...picker.files];
-    sahayChat.files.push(...files.filter(file => sahayExtensions.test(file.name)));
-    sahayChat.error = files.some(file => !sahayExtensions.test(file.name)) ? "Unsupported file type. Choose PDF, PNG, JPG, Excel or Word files." : "";
+    const queued=queueSahayFiles(sahayChat.files,files);
+    sahayChat.files=queued.files; sahayChat.error=queued.error;
     renderSahayChat();
   });
   for (const button of sahayPanel.querySelectorAll("[data-remove-file]")) button.addEventListener("click", () => {
@@ -200,17 +201,23 @@ function addSahayDraft(text, separator = "\n") {
 }
 
 async function requestSahayAnswer({ question, files }) {
-  // Refresh the authorised business snapshot before explaining its figures.
-  if(question && typeof liveWorkspace!=='undefined' && liveWorkspace){
-    const entity=liveWorkspace;
+  const entity=typeof liveWorkspace!=='undefined'?liveWorkspace:null;
+  const fileQuestion=files.length>0 || (sahayChat.documents.length>0 && /file|document|attachment|pdf|spreadsheet|word|sheet|excel/i.test(question));
+  if(fileQuestion){
+    const results=[];
+    for(const file of files)results.push(await readSahayFile(file));
+    if((typeof liveWorkspace!=='undefined'?liveWorkspace?.id||null:null)!==(entity?.id||null))throw new Error('Business changed while reading.');
+    if(results.some(r=>r.status==='error'))throw new Error(results.filter(r=>r.status==='error').map(r=>r.name+': '+r.note).join(' '));
+    const documents=files.length?results:sahayChat.documents;
+    const answer=sahayFileAnswer(question,documents);
+    return {...answer,fileResults:files.length?results:null};
+  }
+  if(question && entity){
     const {data,error}=await liveAuth.client.rpc('sahay_dashboard_snapshot',{p_entity:entity.id});
     if(error||!data||liveWorkspace?.id!==entity.id)throw new Error('Could not refresh business figures.');
     liveBooks=data;
   }
-  // Attachments have no document reader or upload endpoint.
-  const answer = question ? sahayAnswer(question) : { text: "What would you like to know about the attached file?", links: [] };
-  if (files.length) answer.text += " File analysis is unavailable here. Replies use only the dashboard figures; the selected files have not been read.";
-  return answer;
+  return sahayAnswer(question);
 }
 
 async function sendSahayQuestion() {
@@ -222,11 +229,15 @@ async function sendSahayQuestion() {
   renderSahayChat();
   try {
     const answer = await requestSahayAnswer({ question, files });
+    if(answer.fileResults){
+      sahayChat.documents=[...sahayChat.documents,...answer.fileResults.filter(r=>r.status==='read')].slice(-5);
+      delete answer.fileResults;
+    }
     sahayChat.turns.push({ question, files: files.map(file => file.name), answer });
     sahayChat.draft = "";
     sahayChat.files = [];
-  } catch {
-    sahayChat.error = "Could not send the message. Try again.";
+  } catch (error) {
+    sahayChat.error = error.message === "Could not refresh business figures." ? "Could not send the message. Try again." : error.message || "Could not send the message. Try again.";
   } finally {
     sahayChat.pending = false;
     renderSahayChat();
@@ -293,6 +304,11 @@ function closeSahayChat() {
 }
 
 function setSahayChatContext(route) {
+  const business=typeof liveWorkspace!=='undefined'&&liveWorkspace?liveWorkspace.id:'sample';
+  if(sahayChat.business!==business){
+    if(sahayRecognition)sahayRecognition.stop();
+    sahayChat.business=business;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
+  }
   sahayChat.route = route;
   renderSahayChat();
 }

@@ -5,7 +5,7 @@ const { mkdirSync } = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
 const { initialiseOrganisations } = require("./organisations");
 
-const assets = new Set(["index.html", "onboarding.js", "live-auth.js", "accounting.js", "cash-bank.js", "inventory.js", "live-documents.js", "expenses.js", "return-documents.js", "multi-documents.js", "dashboard-model.js", "live-dashboards.js", "saved-scenarios.js", "forecast-export.js", "trade-documents.js", "multi-trade-documents.js", "live-administration.js", "live-reports.js", "business-reports.js", "access-management.js", "vyapar-workflows.html", "reference.js", "business-workspace.js", "vyapar-workflows.js", "administration.js", "settings-screen.js", "scenario-analysis.js", "dashboards.js", "ask-sahay.js"]);
+const assets = new Set(["index.html", "onboarding.js", "live-auth.js", "accounting.js", "cash-bank.js", "inventory.js", "live-documents.js", "expenses.js", "return-documents.js", "multi-documents.js", "dashboard-model.js", "live-dashboards.js", "saved-scenarios.js", "forecast-export.js", "trade-documents.js", "multi-trade-documents.js", "live-administration.js", "live-reports.js", "business-reports.js", "access-management.js", "vyapar-workflows.html", "reference.js", "business-workspace.js", "vyapar-workflows.js", "administration.js", "settings-screen.js", "scenario-analysis.js", "dashboards.js", "ask-sahay.js", "ask-file-reader.js", "vendor/sahay-file-worker.js", "vendor/pdf.worker.min.js", "vendor/attachment-reader-NOTICES.txt"]);
 const collections = ["drafts", "businessParties", "businessItems", "businessBanks", "bankTransfers", "cashAdjustments", "stockAdjustments", "demoCheques", "demoLoans"];
 const draftTypes = new Set(["invoice", "estimate", "proforma", "payment-in", "sale-order", "challan", "sale-return", "bill", "payment-out", "expense", "purchase-order", "purchase-return"]);
 const limit = 5 * 1024 * 1024;
@@ -98,7 +98,7 @@ function createServer(dataFile = path.join(__dirname, ".local-data", "workspace.
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (req.method !== "GET" || !assets.has(asset)) return send(res, 404, { error: "Page not found." });
       const contents = await fs.readFile(path.join(__dirname, asset));
-      res.writeHead(200, { "Content-Type": asset.endsWith(".html") ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      res.writeHead(200, { "Content-Type": asset.endsWith(".html") ? "text/html; charset=utf-8" : asset.endsWith(".txt") ? "text/plain; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
       res.end(contents);
     } catch (error) {
       console.error(error);

@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "6.5.438",
+    "read-excel-file": "9.3.17"
+  },
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs"
+  }
+}
