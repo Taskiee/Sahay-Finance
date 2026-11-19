@@ -1,0 +1,55 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000091',now()),('00000000-0000-0000-0000-000000000092',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000091',true);
+select public.sahay_initial_setup('Assistant','Assistant Shop','','Trading / Distribution','1 April');
+create function pg_temp.prepare(e uuid,data jsonb,old_id uuid default null) returns uuid language plpgsql as $$
+declare req uuid:=gen_random_uuid();claim uuid;r jsonb;begin
+ update sahay.ai_attempts set created_at=now()-interval '2 minutes';
+ claim:=(public.sahay_ai_request(e,req,repeat('a',64),'begin')->>'claim')::uuid;
+ r:=jsonb_build_object('text','Review','proposal',data);if old_id is not null then r:=r||jsonb_build_object('supersedes',old_id);end if;
+ perform public.sahay_ai_request(e,req,repeat('a',64),'finish',claim,r);return req;
+end $$;
+do $$
+declare e uuid;org uuid;bank uuid;c uuid;s uuid;i uuid;category uuid;req uuid;other_req uuid;bill uuid;sale uuid;data jsonb;r jsonb;before_state jsonb;today date:=(now() at time zone 'Asia/Kolkata')::date;
+begin
+ select id,organisation_id into e,org from sahay.entities where name='Assistant Shop';
+ bank:=(public.sahay_money(e,gen_random_uuid(),'account','{"name":"Main bank","opening":100000}') ->>'id')::uuid;
+ c:=public.sahay_add_master(e,'party','Meera Stores','customer');s:=public.sahay_add_master(e,'party','Heera Stores','supplier');i:=public.sahay_add_master(e,'item','Cooking Oil','item');
+ select id into category from sahay.expense_categories where entity_id=e and is_default;
+ bill:=public.sahay_post_bundle(e,gen_random_uuid(),jsonb_build_object('kind','purchase','party_id',s,'due_date',today+7,'lines',jsonb_build_array(jsonb_build_object('item_id',i,'units',10,'price',6000))));
+ sale:=public.sahay_post_bundle(e,gen_random_uuid(),jsonb_build_object('kind','sale','party_id',c,'due_date',today+7,'lines',jsonb_build_array(jsonb_build_object('item_id',i,'units',2,'price',10000))));
+ data:=jsonb_build_object('kind','expense','amount',5000,'account','bank','account_id',bank,'category_id',category,'date',today,'note','Assistant rent');
+ before_state:=public.sahay_accounting_snapshot(e);req:=pg_temp.prepare(e,data);
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Draft changed books';end if;
+ r:=public.sahay_ai_action(e,req,'confirm',1);
+ if public.sahay_ai_action(e,req,'confirm',1)<>r then raise exception 'Expense retry changed result';end if;
+ if (select sum(amount) from sahay.money_entries where account_id=bank)<>95000 or not exists(select 1 from sahay.postings where id=(r->>'invoice_id')::uuid and expense_category_id=category and expense_note='Assistant rent') then raise exception 'Expense category/money failed';end if;
+ if public.sahay_ai_request(e,req,repeat('a',64),'begin')#>>'{cached,result,kind}'<>'expense' then raise exception 'Expense cache failed';end if;
+ data:=jsonb_build_object('kind','receipt','amount',10000,'account','bank','account_id',bank,'party_id',c,'document_id',sale,'bundled',true,'date',today);
+ req:=pg_temp.prepare(e,data);r:=public.sahay_ai_action(e,req,'confirm',1);perform public.sahay_ai_action(e,req,'confirm',1);
+ if (public.sahay_accounting_snapshot(e)#>>'{balances,receivable}')::bigint<>10000 or (select sum(amount) from sahay.money_entries where account_id=bank)<>105000 then raise exception 'Collection failed';end if;
+ data:=jsonb_build_object('kind','payment','amount',20000,'account','bank','account_id',bank,'party_id',s,'document_id',bill,'bundled',true,'date',today);
+ req:=pg_temp.prepare(e,data);perform public.sahay_ai_action(e,req,'confirm',1);
+ if (public.sahay_accounting_snapshot(e)#>>'{balances,payable}')::bigint<>-40000 or (select sum(amount) from sahay.money_entries where account_id=bank)<>85000 then raise exception 'Payment failed';end if;
+ req:=pg_temp.prepare(e,data);perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','expense','amount',1,'account','bank','account_id',bank));
+ begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected stale source rejection';exception when others then if sqlerrm<>'Source data or balance changed. Refresh the review before confirming' then raise;end if;end;
+ perform public.sahay_ai_action(e,req,'review');perform public.sahay_ai_action(e,req,'confirm',2);
+ begin perform sahay.ai_sale_review(e,jsonb_set(data,'{amount}','40001'));raise exception 'Expected overpayment rejection';exception when others then if sqlerrm<>'Amount exceeds the outstanding balance' then raise;end if;end;
+ data:=jsonb_build_object('kind','expense','amount',1000,'account','bank','account_id',bank,'category_id',category,'date',today);
+ req:=pg_temp.prepare(e,data);other_req:=pg_temp.prepare(e,jsonb_set(data,'{amount}','2000'),req);
+ begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected replaced rejection';exception when others then if sqlerrm<>'This draft was cancelled or replaced' then raise;end if;end;
+ perform public.sahay_ai_action(e,other_req,'cancel');
+ begin perform public.sahay_ai_action(e,other_req,'confirm',1);raise exception 'Expected cancelled rejection';exception when others then if sqlerrm<>'This draft was cancelled or replaced' then raise;end if;end;
+ if public.sahay_ai_request(e,other_req,repeat('a',64),'begin')#>>'{cached,cancelled}'<>'true' then raise exception 'Cancelled cache failed';end if;
+ req:=pg_temp.prepare(e,data);perform public.sahay_ai_action(e,req,'confirm',1);
+ begin perform pg_temp.prepare(e,data,req);raise exception 'Expected posted replacement rejection';exception when others then if sqlerrm not like 'The previous entry was already saved%' then raise;end if;end;
+ insert into sahay.memberships values('00000000-0000-0000-0000-000000000092',org,'Accountant');perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000092',true);
+ if (public.sahay_assistant_capabilities(e)->>'can_write')::boolean then raise exception 'Read-only capability wrong';end if;
+ perform public.sahay_finance_snapshot(e);
+ begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected read-only denial';exception when insufficient_privilege then null;end;
+ update sahay.memberships set role='Staff' where user_id=auth.uid();
+ begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected own-draft isolation';exception when others then if sqlerrm<>'Transaction draft unavailable for this account' then raise;end if;end;
+ if has_function_privilege('authenticated','sahay.ai_request_before_assistant(uuid,uuid,text,text,uuid,jsonb)','EXECUTE') then raise exception 'Private helper exposed';end if;
+ raise notice 'Assistant checks passed: drafts, expense/category, collection, payment, retry, stale funds, overpayment, supersession, cancellation, read-only and draft isolation.';
+end $$;
+rollback;

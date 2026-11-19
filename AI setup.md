@@ -1,33 +1,40 @@
-# Activate Ask Sahay credit sale and purchase entry
+# Activate the shared Ask Sahay assistant
 
-Complete these steps after the code is deployed. No model download or local server is needed for the professor.
+Run **Query 22.sql once, after Query 21**. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
 
-1. Apply **Query 20.sql** if it has not already been applied, then run **Query 21.sql**. Query 21 preserves existing sale drafts and enables credit purchases. Do not rerun Query 20 on a database where it already succeeded.
-2. Create a Groq account at https://console.groq.com/ and keep it on the **Free** plan. Do not activate Developer billing or a paid fallback.
-3. Create an API key under https://console.groq.com/keys. Do not paste it into a chat, commit it to GitHub or put it into browser code.
-4. In the Sahay Vercel project, open Settings → Environment Variables. Add `GROQ_API_KEY` with your key and `SAHAY_AI_ENABLED` with the value `true`. Keep the existing `SUPABASE_PUBLISHABLE_KEY`. Set the values for Production; set Preview separately only if you intend to test there.
-5. Redeploy the project so the new environment values take effect, then refresh Sahay Finance.
-6. Sign in as Owner or Staff. Open Ask Sahay and select **AI · sales & purchases**, or type a sale/purchase instruction. Use customer names for sales and supplier names for purchases, with item names that exist in the selected business, a whole quantity, credit terms and a current/future due date. Sales may use a saved selling price when an explicit price is absent. Purchases require an explicit unit purchase cost and never default to selling prices.
-7. Review the customer, items, available stock, unit prices, total and due date. Select **Confirm Sale** or **Confirm Purchase** as appropriate. Open the returned invoice/bill and verify stock and customer/supplier dues. Without confirmation, nothing is posted.
+Ask Sahay now uses one conversation; there is no answer-mode selector. This milestone connects:
 
-Example (replace the names and date with your actual saved records):
+- Credit sales and credit purchases using saved parties/items and exact due dates.
+- Standalone paid expenses using an explicit amount, saved category and saved money account.
+- Customer collections against one outstanding invoice.
+- Supplier payments against one outstanding purchase bill.
+- “Explain my finances” with posted cash, bank, dues, inventory, this month’s sales/costs/expenses/profit, overdue amounts and the next seven days’ dues.
+- Links to supported screens.
 
-> Book a credit sale of 3 Cooking Oil bottles to Meera Stores at INR 150 each, due on [an exact current or future date].
+Examples (use names saved in your business):
 
-> Book a credit purchase of 2 Cooking Oil 1 L bottles from Heera Stores at INR 60 each, due on [an exact current or future date].
+> Record a paid expense of INR 250 under Rent from Cash today.
 
-Wording such as “after this week” or “next week” prompts for an exact YYYY-MM-DD date. The follow-up retains the original purchase/sale direction. If Heera Stores is saved only as a customer, select or add an appropriate supplier through Parties; the assistant will not reclassify it.
+> Record INR 500 received from Meera Stores into Main bank against invoice [reference].
 
-Missing/ambiguous names, quantity, credit terms, prices and due date are requested rather than filled with invented values. If stock, names or saved selling prices change, **Refresh review** updates the observed source data; check it again before confirming. Prices explicitly entered in the prepared document remain its agreed prices. Drafts expire after 24 hours. Up to 10 distinct items are supported. Payments, cash/bank settlement, tax, returns and arbitrary screen automation are not available through these AI actions. The normal transaction screens remain available.
+> Pay INR 600 to Heera Stores from Main bank against bill [reference].
 
-## Usage and service boundary
+> Explain my finances.
 
-The server uses Groq-hosted `openai/gpt-oss-20b`. One AI message makes at most one model call; confirmation and invoice posting do not make another model call. A shared database counter limits this deployment to 100 attempts per India business day and 3 attempts per minute across all users/businesses, including failures. Retries of completed messages use cached results. These application caps do not override Groq's own request/token limits. Large messages or account-level usage elsewhere may exhaust Groq's free allowance earlier. The app shows a retry/limit message and never switches to a paid provider. We cannot infer your Groq billing plan from an API key: keep the account on Free to maintain the zero-spend setup.
+Missing details remain in a structured pending task, so “Cash” can answer an account question without retyping the expense. A financial question can be asked while an entry is pending. Review every field before selecting **Confirm**. The assistant never posts merely because a message was sent. Changes to a pending draft cancel the previous review; a cancelled/replaced draft cannot be confirmed. Confirmation is idempotent and rechecks permissions, funds, source outstanding, stock and review version. Refresh a stale review and check it again.
 
-The key stays on Vercel. Only a bounded subset of authorised customer/item names, stock and saved selling prices, the current instruction and two recent AI transaction turns are sent to Groq. File excerpts and dashboard conversation turns are excluded from AI transaction history. Existing file readers/OCR still process files locally. No unrestricted SQL, arbitrary code or direct database credential is exposed to the model. The backend validates the model's named arguments and stores a proposal; the signed-in user separately confirms through a permission-checked RPC. Existing stock, journal and idempotency checks perform the actual posting.
+Expenses, collections and supplier payments currently post **today only**. Credit sales/purchases remain separate from cash/bank settlement. Collections/payments allocate to one document; where a party has several open documents, give its reference. A standalone expense does not settle a recurring expense occurrence: use Expenses → Review & pay for an existing recurring plan. General notes for collections/payments are review context, not a dedicated persisted payment-note field. These boundaries appear in the relevant review/support text.
 
-The new request/draft tables store fingerprints, results and structured proposals, not raw prompt history. Unposted AI proposals and usage counters are operational metadata and are excluded from business backups. Confirmed invoices/bills are normal business records and remain included in backups and reports.
+Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, returns, master creation, stock adjustments, transfers, corrections and multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
 
-## Verification status
+## Provider and data boundary
 
-Local tests use real PostgreSQL for migrations, budgets, source/version checks, atomic invoice posting, roles and concurrent submissions. Provider and browser orchestration tests use simulated Groq responses. A real Groq call cannot be verified until the owner configures the key and enables the feature. Test a sample business first after activation. Professor access uses the existing website and account roles; no installation or API key is needed on their device.
+The existing Groq Free setup remains in use: one model call per supported conversational AI request, no model call for confirmation, no paid fallback. Shared limits remain 100 attempts per India day and 3 per minute, including failures. Groq’s own token/request limits can be lower. Completed request retries use cached results. Keep the provider account on Free; an API key alone cannot establish its billing plan.
+
+Only bounded saved party/item names, stock, money account names/balances, expense category names, outstanding document references, the pending task, current instruction and recent assistant-entry history are sent to Groq. Purchase costs must be supplied explicitly; selling prices are omitted from the shared catalog. File contents and financial/dashboard answer history stay outside the provider request. Attachments still use the existing local file/OCR readers and cannot directly post transactions.
+
+The provider key stays on Vercel. The model produces named arguments; the server and database validate them and store an unposted review. Actual posting uses the existing authenticated accounting functions. No service-role key, arbitrary SQL or unrestricted screen automation is exposed. Drafts expire after 24 hours. Draft/request metadata is excluded from business backups; confirmed entries are ordinary records included in reports and backups.
+
+## Verification
+
+Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 22; no live business entry was posted by these tests.
