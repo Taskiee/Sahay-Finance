@@ -1,4 +1,4 @@
-const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement"];
+const liveReportNames=["All Transactions","Sale","Purchase","Day book","Party Statement","Profit And Loss","Trial Balance Report","Balance Sheet","Cash flow","Bank Statement","Expense","Stock summary","Correction History","Returns & Refunds","Loan Statement","Stock Movement"];
 const liveReportFilters={from:"",to:"",party:""};
 function liveReportData(snapshot,name,filters=liveReportFilters){
  const end=filters.to||"9999-12-31",start=filters.from||"0001-01-01";
@@ -46,9 +46,13 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
   return {columns:["Measure","Amount"],rows:[["Cash",balances.cash||0],["Bank",balances.bank||0],["Receivables",balances.receivable||0],["Inventory",balances.inventory||0],
     ["Total assets",assets],["Payables",-(balances.payable||0)],["Loan principal",-(balances.loan_liability||0)],["Opening equity",equity],["Retained profit",profit],["Liabilities + equity + profit",liabilities+equity+profit]].map(([label,value])=>[label,cash(value)])};
  }
+ if(name==='Stock Movement'){
+  const rows=period.filter(row=>effective(row)?.item_id);
+  return {columns:['Date','Reference','Item','Activity','Quantity change','Value change','Reason','Status'],rows:rows.map(row=>{const source=effective(row),factor=row.kind==='reversal'?-1:1;return [dated(row),row.id.slice(0,8),snapshot.items.find(i=>i.id===source.item_id)?.name||'—',postingKinds[source.kind],source.units*(['purchase','sale_return','stock_opening'].includes(source.kind)?1:-1)*factor,cash(journalFor(row).filter(j=>j.account==='inventory').reduce((sum,j)=>sum+j.debit_minus_credit,0)),source.stock_reason||'',row.kind==='reversal'?'Reversal':row.voided?'Reversed':'Posted'];}),sources:rows.filter(row=>!row.voided&&row.kind!=='reversal')};
+ }
  if(name==="Stock summary")return {columns:["Item","Quantity as of "+end,"Carrying value"],rows:snapshot.items.map(item=>{
   const activity=through.filter(row=>effective(row)?.item_id===item.id);
-  const units=activity.reduce((sum,row)=>{const source=effective(row);return sum+(["purchase","sale_return"].includes(source.kind)?Number(source.units):-Number(source.units))*(row.kind==="reversal"?-1:1);},0);
+  const units=activity.reduce((sum,row)=>{const source=effective(row);return sum+(["purchase","sale_return","stock_opening"].includes(source.kind)?Number(source.units):-Number(source.units))*(row.kind==="reversal"?-1:1);},0);
   const value=activity.reduce((sum,row)=>sum+journalFor(row).filter(line=>line.account==="inventory").reduce((total,line)=>total+Number(line.debit_minus_credit),0),0);
   return [item.name,units,cash(value)];
  })};
@@ -81,6 +85,7 @@ async function renderLiveReports(requested){
   workspace.querySelector("#live-report-data").innerHTML=table(report.columns,report.rows);
   if(report.sources?.length)workspace.querySelector("#live-report-data").innerHTML+='<details><summary>Open source records</summary>'+
    report.sources.map(row=>{
+    if(['stock_opening','stock_loss'].includes(row.kind))return '<p>'+buttonLink('items/stock-view/'+row.id,row.id.slice(0,8)+' - '+postingKinds[row.kind])+'</p>';
     const route=Object.keys(liveDocumentRoutes).find(route=>liveDocumentRoutes[route].kind===row.kind);
     return route?'<p>'+buttonLink(route+"/view/"+row.id,row.id.slice(0,8)+" · "+postingKinds[row.kind])+'</p>':"";
    }).join("")+'</details>';

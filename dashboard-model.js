@@ -92,7 +92,7 @@ function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
     return { ...item, minimum: Number(rule?.minimum_units || 0), reorder: Number(rule?.reorder_units || 0),
       unitCost, sales: net(month, "amount"), cost: net(month, "cost"), sold: net(month, "units"), recentSold: net(recent, "units") };
   });
-  return { asOf, end, opening, dues, documents, events, profitActivity:activity.filter(row => ["sale","sale_return"].includes(row.kind) && inMonth(row)), base: forecast(false), scenario: forecast(true), products,
+  return { asOf, end, opening, dues, documents, events,stockLosses:activity.filter(row=>row.kind==='stock_loss'&&inMonth(row)).reduce((sum,row)=>sum+row.amount*row.factor,0), profitActivity:activity.filter(row => ["sale","sale_return"].includes(row.kind) && inMonth(row)), base: forecast(false), scenario: forecast(true), products,
     overdue: events.filter(event => event.date < asOf && !event.scenario), missing: documents.filter(row => row.missingDate) };
 }
 if (typeof module !== "undefined") module.exports = { businessDate, addBusinessDays, liveDashboardModel };

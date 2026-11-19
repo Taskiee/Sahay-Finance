@@ -78,3 +78,8 @@ test('loan schedules forecast only unpaid principal and interest and skip cancel
  value.loan_entries=[{loan_id:'loan',schedule_id:'instalment',principal_delta:-5000,interest:500}];
  const result=model(value);assert.equal(result.base.payments,5500);assert.equal(result.base.events[0].source,'Loan repayment schedule');assert.equal(result.base.events[0].route,'loans/pay/instalment');
 });
+
+test('monthly inventory losses reverse as expenses without counting as product sales',()=>{
+ const value=structuredClone(snapshot);value.postings.push({id:'loss',kind:'stock_loss',item_id:'item',amount:10000,cost:10000,units:1,created_at:'2026-11-15T12:00:00Z'});
+ assert.equal(model(value).stockLosses,10000);value.ledger_postings=[...value.postings,{id:'reverse-loss',kind:'reversal',source_id:'loss',created_at:'2026-11-17T12:00:00Z'}];assert.equal(model(value).stockLosses,0);assert.equal(model(value).products[0].sales,40000);
+});

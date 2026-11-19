@@ -100,7 +100,7 @@ async function renderLiveDashboard(route, mode, key) {
     const rows = [...model.products].sort((left, right) => liveDashboardView.sort === "name" ? left.name.localeCompare(right.name) : right.sales - right.cost - (left.sales - left.cost));
     content = header("Profitability") + '<div class="panel">This calendar month · Posted product costs</div>' + dashboardCards([
       ["Net sales", cash(sales)], ["Cost of goods sold", cash(cost)], ["Gross profit", cash(sales - cost)], ["Gross margin", sales ? ((sales-cost)/sales*100).toFixed(1)+"%" : "—"],
-    ]) + '<div class="panel">' + selectField("Sort by", "live-profit-sort", [["profit", "Gross profit"], ["name", "Product"]], liveDashboardView.sort) +
+    ]) + '<div class="panel">Inventory losses this calendar month · '+cash(model.stockLosses)+'. Net profit includes these losses under expenses. '+buttonLink('reports/Stock%20Movement','View stock movements')+'</div><div class="panel">' + selectField("Sort by", "live-profit-sort", [["profit", "Gross profit"], ["name", "Product"]], liveDashboardView.sort) +
       dashboardTable(["Product", "Net units sold", "Net sales", "Cost", "Gross profit", "Margin"], rows.map(item => [
         buttonLink(route + "/detail/" + item.id, fmt(item.name)), item.sold, cash(item.sales), cash(item.cost), cash(item.sales - item.cost),
         item.sales ? ((item.sales-item.cost)/item.sales*100).toFixed(1)+"%" : "—",

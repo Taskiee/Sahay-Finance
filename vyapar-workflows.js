@@ -229,6 +229,7 @@ function renderLiveWorkspace(id, mode, key) {
   else if (['banks','cash','cheques','loans'].includes(id)) renderMoneyWorkspace(id, mode, key);
   else if (adminRoutes.has(id)) renderLiveAdministration(id);
   else if (dashboardPages.has(id) || id === "scenario-analysis") renderLiveDashboard(id, mode, key);
+  else if (id === "items" && ["stock","stock-view"].includes(mode)) renderStockWorkspace(mode,key);
   else if (id === "parties" || id === "items") show();
   else if (id === "reports") {
     let name = "All Transactions";

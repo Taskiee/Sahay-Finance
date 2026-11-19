@@ -5,7 +5,7 @@ const { mkdirSync } = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
 const { initialiseOrganisations } = require("./organisations");
 
-const assets = new Set(["index.html", "onboarding.js", "live-auth.js", "accounting.js", "cash-bank.js", "live-documents.js", "return-documents.js", "multi-documents.js", "dashboard-model.js", "live-dashboards.js", "trade-documents.js", "multi-trade-documents.js", "live-administration.js", "live-reports.js", "access-management.js", "vyapar-workflows.html", "reference.js", "business-workspace.js", "vyapar-workflows.js", "administration.js", "settings-screen.js", "scenario-analysis.js", "dashboards.js", "ask-sahay.js"]);
+const assets = new Set(["index.html", "onboarding.js", "live-auth.js", "accounting.js", "cash-bank.js", "inventory.js", "live-documents.js", "return-documents.js", "multi-documents.js", "dashboard-model.js", "live-dashboards.js", "trade-documents.js", "multi-trade-documents.js", "live-administration.js", "live-reports.js", "access-management.js", "vyapar-workflows.html", "reference.js", "business-workspace.js", "vyapar-workflows.js", "administration.js", "settings-screen.js", "scenario-analysis.js", "dashboards.js", "ask-sahay.js"]);
 const collections = ["drafts", "businessParties", "businessItems", "businessBanks", "bankTransfers", "cashAdjustments", "stockAdjustments", "demoCheques", "demoLoans"];
 const draftTypes = new Set(["invoice", "estimate", "proforma", "payment-in", "sale-order", "challan", "sale-return", "bill", "payment-out", "expense", "purchase-order", "purchase-return"]);
 const limit = 5 * 1024 * 1024;

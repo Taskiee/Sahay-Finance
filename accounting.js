@@ -1,5 +1,6 @@
 const postingKinds = {
   account_transfer: "Account transfer", loan_draw: "Loan funding", loan_repayment: "Loan repayment",
+  stock_opening: "Opening stock", stock_loss: "Stock loss",
   opening: "Opening funds", purchase: "Purchase bill", sale: "Sales invoice",
   receipt: "Customer receipt", payment: "Supplier payment", expense: "Expense",
   transfer: "Cash / bank transfer", sale_return: "Sales return", purchase_return: "Purchase return",
@@ -106,6 +107,7 @@ async function renderBooks(container, route, entity, config = {}) {
       <button class="primary">Post transaction</button><p class="error" role="alert"></p></form>` +
       history(postings.filter(row => kindsShown.includes(row.kind)));
   }
+  if(route==='items'&&snapshot.stock_adjustments)container.insertAdjacentHTML('beforeend','<div class="panel"><h3>Inventory Management</h3>'+buttonLink('items/stock','Record opening stock / loss')+' '+buttonLink('reports/Stock%20Movement','Stock movement history')+'</div>');
   const form = container.querySelector("#books-form");
   let editingMaster = null;
   if (master) {

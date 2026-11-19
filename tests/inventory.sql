@@ -1,0 +1,37 @@
+begin;
+insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00000000-0000-0000-0000-000000000002',now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.sahay_initial_setup('Stock','Stock','','Trading / Distribution','1 April');
+do $$
+declare e uuid;other uuid;item uuid;free_item uuid;customer uuid;opening uuid;loss uuid;zero_post uuid;req uuid:=gen_random_uuid();payload jsonb;before_state jsonb;backup jsonb;restored uuid;
+begin
+ select id into e from sahay.entities where name='Stock';item:=public.sahay_add_master(e,'item','Oil');free_item:=public.sahay_add_master(e,'item','Free stock');customer:=public.sahay_add_master(e,'party','Customer','customer');
+ payload:=jsonb_build_object('kind','stock_opening','item_id',item,'units',10,'unit_cost',1000,'reason','Initial stock count','expected_units',0,'expected_value',0);
+ opening:=public.sahay_stock(e,req,payload);if public.sahay_stock(e,req,payload)<>opening then raise exception 'Opening retry duplicated';end if;
+ if (select units from sahay.items where id=item)<>10 or (public.sahay_accounting_snapshot(e)#>>'{balances,inventory}')::bigint<>10000 or (public.sahay_accounting_snapshot(e)#>>'{balances,equity}')::bigint<>-10000 then raise exception 'Opening equity or stock failed';end if;
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_stock(e,gen_random_uuid(),payload);raise exception 'Expected duplicate opening rejection';exception when others then if sqlerrm not in ('Stock changed. Reopen the stock screen and review the current balance','Opening stock is available only before active stock transactions') then raise;end if;end;
+ begin perform public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_loss','item_id',item,'units',11,'reason','Damage counted'));raise exception 'Expected excess loss rejection';exception when others then if sqlerrm<>'Loss exceeds available stock' then raise;end if;end;
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Rejected adjustment changed stock';end if;
+ loss:=public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_loss','item_id',item,'units',3,'reason','Damaged in storage','expected_units',10,'expected_value',10000));
+ if (select units from sahay.items where id=item)<>7 or (select value_paise from sahay.items where id=item)<>7000 or (public.sahay_accounting_snapshot(e)#>>'{balances,expense}')::bigint<>3000 then raise exception 'Loss cost or expense failed';end if;
+ perform public.sahay_void_posting(e,loss,'Wrong loss quantity');
+ if (select units from sahay.items where id=item)<>10 then raise exception 'Loss reversal failed';end if;
+ zero_post:=public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_opening','item_id',free_item,'units',5,'unit_cost',0,'reason','Free opening stock'));
+ loss:=public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_loss','item_id',free_item,'units',2,'reason','Damaged free stock'));
+ if (select units from sahay.items where id=free_item)<>3 or (select amount from sahay.postings where id=loss)<>0 then raise exception 'Zero-cost stock handling failed';end if;
+ perform public.sahay_void_posting(e,loss,'Reverse free stock loss');perform public.sahay_void_posting(e,zero_post,'Reverse free opening');
+ if (select units from sahay.items where id=free_item)<>0 then raise exception 'Zero opening reversal failed';end if;
+ perform public.sahay_post(e,gen_random_uuid(),jsonb_build_object('kind','sale','party_id',customer,'item_id',item,'units',2,'amount',4000));
+ before_state:=public.sahay_accounting_snapshot(e);
+ begin perform public.sahay_stock(e,gen_random_uuid(),jsonb_build_object('kind','stock_loss','item_id',item,'units',1,'reason','Stale stock preview','expected_units',10,'expected_value',10000));raise exception 'Expected stale stock rejection';exception when others then if sqlerrm<>'Stock changed. Reopen the stock screen and review the current balance' then raise;end if;end;
+ if public.sahay_accounting_snapshot(e)<>before_state then raise exception 'Stale preview changed stock';end if;
+ backup:=public.sahay_backup(e);restored:=public.sahay_restore_backup(e,gen_random_uuid(),backup);
+ if public.sahay_accounting_snapshot(e)->'balances'<>public.sahay_accounting_snapshot(restored)->'balances' or (select sum(units) from sahay.items where entity_id=e)<>(select sum(units) from sahay.items where entity_id=restored) then raise exception 'Stock backup restore differs';end if;
+ begin perform public.sahay_restore_backup(e,gen_random_uuid(),jsonb_set(backup,ARRAY['postings',(select (ord-1)::text from jsonb_array_elements(backup->'postings') with ordinality v(row,ord) where row->>'id'=opening::text),'stock_reason'],'""'));raise exception 'Expected corrupt reason rejection';exception when others then if sqlerrm='Expected corrupt reason rejection' then raise;end if;end;
+ update sahay.memberships set role='Accountant';begin perform public.sahay_stock(e,gen_random_uuid(),payload);raise exception 'Accountant adjusted stock';exception when insufficient_privilege then null;end;update sahay.memberships set role='Owner';
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);perform public.sahay_initial_setup('Other stock','Other stock','','Trading / Distribution','1 April');select id into other from sahay.entities where name='Other stock';
+ begin perform public.sahay_stock(other,gen_random_uuid(),payload);raise exception 'Foreign item adjusted';exception when others then if sqlerrm<>'Select an item in this business' then raise;end if;end;
+ raise notice 'Opening stock, losses, retries, stale previews, reversals, zero-cost stock, restore and permissions passed';
+end $$;
+rollback;

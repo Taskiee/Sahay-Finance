@@ -45,3 +45,11 @@ test('balance sheet includes loan principal as a liability and interest as an ex
  const sheet=vm.runInContext('liveReportData(snapshot,"Balance Sheet",{to:"2026-11-30"})',context);assert.equal(sheet.rows.find(r=>r[0]==='Loan principal')[1],'900');assert.equal(sheet.rows.find(r=>r[0]==='Total assets')[1],'890');assert.equal(sheet.rows.at(-1)[1],'890');
  const profit=vm.runInContext('liveReportData(snapshot,"Profit And Loss",{from:"2026-11-01",to:"2026-11-30"})',context);assert.equal(profit.rows.at(-1)[1],'-10');
 });
+
+test('stock summary and stock movement report include opening stock and reversed losses',()=>{
+ context.postingKinds={stock_opening:'Opening stock',stock_loss:'Stock loss'};
+ context.snapshot={parties:[],items:[{id:'item',name:'Oil'}],postings:[],ledger_postings:[{id:'opening',kind:'stock_opening',item_id:'item',units:10,amount:10000,cost:10000,stock_reason:'Opening count',created_at:'2026-11-10T00:00:00Z'},{id:'loss',kind:'stock_loss',item_id:'item',units:3,amount:3000,cost:3000,stock_reason:'Damaged stock',voided:true,created_at:'2026-11-11T00:00:00Z'},{id:'reverse',kind:'reversal',source_id:'loss',amount:3000,created_at:'2026-11-12T00:00:00Z'}],journal:[
+ {posting_id:'opening',account:'inventory',debit_minus_credit:10000},{posting_id:'opening',account:'equity',debit_minus_credit:-10000},{posting_id:'loss',account:'expense',debit_minus_credit:3000},{posting_id:'loss',account:'inventory',debit_minus_credit:-3000},{posting_id:'reverse',account:'expense',debit_minus_credit:-3000},{posting_id:'reverse',account:'inventory',debit_minus_credit:3000}]};
+ const summary=vm.runInContext('liveReportData(snapshot,"Stock summary",{to:"2026-11-30"})',context);assert.equal(summary.rows[0][1],10);assert.equal(summary.rows[0][2],'100');
+ const movements=vm.runInContext('liveReportData(snapshot,"Stock Movement",{from:"2026-11-01",to:"2026-11-30"})',context);assert.equal(movements.rows[0][4],10);assert.equal(movements.rows[1][4],-3);assert.equal(movements.rows[2][4],3);
+});
