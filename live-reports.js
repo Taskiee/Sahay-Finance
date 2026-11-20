@@ -24,7 +24,7 @@ function liveReportData(snapshot,name,filters=liveReportFilters){
    return [row.id.slice(0,8),source.source_id?.slice(0,8)||'—',dated(row),nameOf(source.party_id),cash(source.amount*factor),cash((source.amount-Number(source.refund_amount||0))*factor),cash(Number(source.refund_amount||0)*factor),source.refund_account||'—',row.kind==='reversal'?'Reversal':row.voided?'Reversed':'Posted'];
   }),sources:rows.filter(row=>!row.voided&&row.kind!=='reversal')};
  }
- if(name==="Correction History")return {columns:["Reversal","Original","Date","Reason"],rows:(snapshot.corrections||[]).filter(row=>dated(row)>=start&&dated(row)<=end).map(row=>[row.id.slice(0,8),row.source_id.slice(0,8),dated(row),row.reason])};
+ if(name==="Correction History")return {columns:["Correction","Original","Date","Reason / date change"],rows:[...(snapshot.corrections||[]).map(row=>({...row,detail:row.reason})),...(snapshot.due_date_corrections||[]).map(row=>({...row,source_id:row.document_id,detail:'Issued due: '+(row.old_due||'Not set')+' → '+row.new_due+' · '+row.reason}))].filter(row=>dated(row)>=start&&dated(row)<=end).map(row=>[row.id.slice(0,8),row.source_id.slice(0,8),dated(row),row.detail])};
  if(name==="Sale")return history(period.filter(row=>["sale","sale_return"].includes(effective(row)?.kind)));
  if(name==="Purchase")return history(period.filter(row=>["purchase","purchase_return"].includes(effective(row)?.kind)));
  if(name==='Expense Breakdown'){

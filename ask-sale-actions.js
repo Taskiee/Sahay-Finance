@@ -1,5 +1,5 @@
 const sahayAI={status:null,loading:null};
-function isSahaySaleIntent(question){return /\b(book|create|record|make|raise|prepare|add|sell|buy|open|navigate|pay|paid|received|collect|spend|spent|transfer|borrow|repay|schedule|adjust|convert|return|refund|cancel)\b/i.test(question);}
+function isSahaySaleIntent(question){return /\b(book|create|record|make|raise|prepare|add|sell|buy|open|navigate|pay|paid|received|collect|spend|spent|transfer|borrow|repay|schedule|adjust|convert|return|refund|cancel|reverse|correct|change|edit)\b/i.test(question);}
 async function loadSahayAIStatus(){
  if(!liveWorkspace||location.protocol==='file:')return;
  if(!sahayAI.loading)sahayAI.loading=fetch('/api/ask-sahay').then(response=>response.ok?response.json():{enabled:false}).catch(()=>({enabled:false})).then(status=>{sahayAI.status=status;if(!sahayPanel.hidden)renderSahayChat();});
@@ -7,9 +7,10 @@ async function loadSahayAIStatus(){
 }
 function sahayAIModeHTML(){
  if(!liveWorkspace)return '';
- return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Other bookkeeping actions are still being connected.</p></details></div>';
+ return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections and short combined tasks are available after Query 26. Other bookkeeping actions are still being connected.</p></details></div>';
 }
 function sahaySaleCard(turn,index){
+ const correction=sahayCorrectionCard(turn,index);if(correction!==null)return correction;
  const document=sahayDocumentCard(turn,index);if(document!==null)return document;
  const daily=sahayDailyCard(turn,index);if(daily!==null)return daily;
  const draft=turn.answer.draft;if(!draft)return '';

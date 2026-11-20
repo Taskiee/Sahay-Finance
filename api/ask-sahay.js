@@ -6,7 +6,7 @@ function createHandler({env=process.env,fetchImpl=fetch}={}){
  return async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');
   const send=(status,data)=>{res.statusCode=status;res.end(JSON.stringify(data));};
-  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'phase3-financial-analysis'});
+  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'phase4-corrections-and-workflows'});
   if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(405,{error:'Method not allowed.'});}
   const host=req.headers.host,origin=req.headers.origin;
   if(!host||!origin||!['https://'+host,'http://'+host].includes(origin)||!String(req.headers['content-type']||'').startsWith('application/json'))return send(403,{error:'Send requests from the Sahay website.'});

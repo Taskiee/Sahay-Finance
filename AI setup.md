@@ -1,6 +1,7 @@
 # Activate the shared Ask Sahay assistant
 
-**Phase 3 requires no new SQL.** Query 25 remains the latest database migration (run it once after Query 24 if not already applied). Refresh the deployed website to activate the financial-analysis update. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
+**Phase 4 activation: run `supabase/Query 26.sql` once, after your already-applied Query 25, then refresh the deployed website.** Keep previous migrations; do not rerun them. No new key, model, account or environment variable is needed. Existing entries and Phase 1–3 actions remain available before Query 26; new corrections/combined tasks ask you to apply it.
+
 
 Phase 2 adds quotations/proformas, sale/purchase orders, delivery challans, supported quantity conversions and original-document returns/refunds. Ask Sahay uses one conversation; there is no answer-mode selector. This milestone connects:
 
@@ -139,10 +140,34 @@ Examples:
 
 Supported periods: today/yesterday, this/last week, last/past N days, named months with optional year, this/last month, quarters, calendar years and exact date ranges. Comparisons show both actual ranges. Month-to-date comparisons align prior-month elapsed days where calendar length permits. Week comparisons use the same weekdays; year-over-year uses the corresponding prior-year dates. Margin changes are percentage points. Ambiguous financial-year settings, unsupported relative periods and invalid/future ranges ask for exact dates instead of silently using this month. This is posted analysis; Scenario Analysis remains the forecast screen.
 
-Profit and expense figures reconcile to journal entries in their posting period. Reversals are included on their reversal date, even when the original currently shows Reversed. Product/customer profitability is gross profit before shared expenses. Rankings distinguish gross profit, margin, sales, units, dues and net collections. Supplier/purchase summaries distinguish inventory acquired from expenses. Return summaries split credit against dues and refund money. Historical customer/supplier balances use activity through the end date, while ageing uses currently saved due dates because due-date history is not stored. Source screens show current names/status.
+Profit and expense figures reconcile to journal entries in their posting period. Reversals are included on their reversal date, even when the original currently shows Reversed. Product/customer profitability is gross profit before shared expenses. Rankings distinguish gross profit, margin, sales, units, dues and net collections. Supplier/purchase summaries distinguish inventory acquired from expenses. Return summaries split credit against dues and refund money. Historical customer/supplier balances use activity through the end date, while ageing uses currently saved due dates rather than reconstructing historical terms from correction history. Source screens show current names/status.
 
 Cash analysis reconciles opening + posted movement = closing. Loan funding is not revenue; principal repayment is not an expense; purchases tie up inventory before cost is recognised on sale. Combined-account transfers have zero effect, while transfers affect a selected named account. Expense categories include inventory losses and loan interest, with reversals in the correct period. Comparisons explain arithmetic contributions, without inventing market/customer causes.
 
 The detailed ledger/journal must reconcile with the supplied snapshot. Missing/inconsistent records or amounts outside the supported safe numeric range suppress period calculations. No dates, receipts or costs are invented. At most 20 ranked records and five distinct source links are shown; filtered reports retain the full scope. Generic AI fallback may still use one model request, but its financial figures are calculated from the same snapshot and requested dates rather than model-generated. Normal recognised financial questions use no model quota and perform no financial writes.
 
 Tests reconcile answers with the existing reports and with real accounting transactions in a disposable PostgreSQL database, including an Accountant member, historical returns/reversals, stock loss, loans, account transfers, balances and zero model attempts. Browser checks cover date-scoped reports/statements, editable drilldowns, followup context, read-only access, pending-task preservation, retry/missing data, business isolation and mobile width. No production business records are written during development.
+
+
+## Phase 4 — reviewed corrections and combined tasks (Query 26)
+
+- Reverse a posted entry or a whole sales invoice/purchase bill, with an explicit source reference and reason. Preview original dates/amounts, before/after stock quantities and value, account balances and ledger effects. Originals remain available with an offsetting reversal dated today; this never deletes history or silently overwrites a posted amount.
+- Change an issued due date on an invoice/bill whose active lines still have a balance. Exact dates may be historical when correcting terms. This is separate from expected-date edits. Previous/new dates, actor, time and reason are recorded per line, visible in Correction History and retained by backup/restore. Expected dates and payment notes stay unchanged; original bundle payloads remain immutable.
+- Combine 2–5 ordered sales/purchases (credit, partial/full settlement), standalone expenses, receipts, supplier payments, transfers, reversals and issued-date corrections. Each step needs its full details and existing saved masters/document references. Review all steps and confirm once. All steps commit together or none commit; a failed request is safe to refresh/retry without duplicate records.
+- A dependent correction can reverse an existing collection, reverse its invoice, then rebook the corrected invoice. A purchase can add stock used by a later sale; a transfer can fund a later expense. Issued-date edits do not post money. No model-inferred replacement prices, payments or dates are authorised by confirmation of a different entry.
+
+Examples (substitute real references/names):
+
+> Reverse expense [reference] because it was entered twice.
+
+> Change the issued due date of invoice [reference] to 2026-12-05 because the agreed terms were entered incorrectly. Keep the expected collection date unchanged.
+
+> Reverse expense [reference] because the amount was wrong, then record a replacement expense of INR 250 under Rent from Cash today. Review both together.
+
+> Transfer INR 500 from Main bank to Cash, then record an INR 250 Rent expense from Cash today.
+
+The database rehearses the exact production actions inside a rolled-back subtransaction, with the same entity lock and validations used on confirmation. No postings, date audits or child drafts persist during a preview. Refresh review if source data or balances change. One confirmation uses the same saved request for retries. Read-only members cannot prepare/confirm writes; another editor cannot use your draft. Cancel/replacement and 24-hour expiry remain in force.
+
+Boundaries: no nested workflows, more than five steps, new-master dependencies, references to newly created documents, or combined loans/documents/conversions/returns. Use separate reviewed actions for those. Linked receipts/returns must be reversed first; reconciled entries must be unmarked in the normal screen. Stock/current-cost, selected-account funds, loan/schedule and return-consistency guards remain authoritative. Invoices created from fulfilments require an original-document return instead of reversal, preserving source allocations. Due-date changes require all active source lines to remain open. Historical ageing still uses current saved due dates. Restored history carries the original actor UUID as imported provenance, not a verified identity on a different installation.
+
+Validation uses simulated provider replies, real PostgreSQL posting/reversal functions and browser interactions. Live Groq interpretation with the sample business is reserved for Phase 6.
