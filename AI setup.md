@@ -1,10 +1,15 @@
 # Activate the shared Ask Sahay assistant
 
-Run **Query 23.sql once, after Query 22**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
+Run **Query 24.sql once, after Query 23**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
 
 Ask Sahay now uses one conversation; there is no answer-mode selector. This milestone connects:
 
-- Credit sales/purchases using saved parties/items and exact due dates, or fully settled cash/bank sales/purchases using a named account.
+- Sales/purchases on credit, fully paid, or partially paid using saved parties/items, a named account for settlement, and a due date for the unpaid remainder.
+- Create customers/suppliers with duplicate-name checks.
+- Create items with an explicit unit label and optional selling price; opening stock starts at zero. Quantities remain whole numbers.
+- Opening stock with initial cost, or stock loss/damage at carrying cost, with a reason.
+- Transfers between saved cash/bank accounts.
+- Loan creation/funding, single repayment instalment setup, and scheduled or explicitly unscheduled repayments with separate principal/interest.
 - Standalone paid expenses using an explicit amount, saved category and saved money account.
 - Payments against one saved pending recurring expense occurrence, with its actual amount and account.
 - Expected collection/payment dates for one open document, preserving issued due dates.
@@ -31,22 +36,47 @@ Examples (use names saved in your business):
 
 Missing details remain in a structured pending task, so “Cash” can answer an account question without retyping the expense. A financial question can be asked while an entry is pending. Review every field before selecting **Confirm**. The assistant never posts merely because a message was sent. Changes to a pending draft cancel the previous review; a cancelled/replaced draft cannot be confirmed. Confirmation is idempotent and rechecks permissions, funds, source outstanding, stock and review version. Refresh a stale review and check it again.
 
-Expenses, collections, supplier payments and full cash/bank settlements post **today only**. A fully settled sale/purchase creates the document and full receipt/payment atomically; insufficient funds or a failed settlement leaves neither a partial document nor stock movement. Partial settlement within a new document request remains unsupported: create a credit document, then record a collection/payment separately.
+Money movements, loan funding/repayments and stock adjustments post **today only**; instalment due dates may be current/future. A fully settled sale/purchase creates the document and full receipt/payment atomically; insufficient funds or a failed settlement leaves neither a partial document nor stock movement. Partial settlement saves the document and initial payment/receipt atomically. Supply an initial amount strictly between zero and the document total, a named account, and an exact due date for the remainder. Remaining dues and forecasts use the unpaid amount.
 
 Expected-date changes affect only outstanding document lines and the cash forecast. Original due dates stay unchanged. No receipt/payment is created. Changes to source balances/dates/notes require a refreshed review. An omitted promise note preserves existing notes; an explicit note replaces them.
 
 Recurring expense payment selects exactly one Pending occurrence by plan name and due date/reference. Enter the actual amount and account explicitly. Confirmation links the expense posting and marks the occurrence Paid, removing its pending forecast commitment. It cannot be paid twice; reversal through the existing expense screen returns it to Pending. Standalone expenses remain separate. General collection/payment notes remain review context, not a dedicated persisted payment-note field.
 
-Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, returns, master creation, stock adjustments, transfers, corrections and multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
+Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, quotations/orders/challans/conversions, returns, corrections and multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
 
 ## Provider and data boundary
 
 The existing Groq Free setup remains in use: one model call per supported conversational AI request, no model call for confirmation, no paid fallback. Shared limits remain 100 attempts per India day and 3 per minute, including failures. Groq’s own token/request limits can be lower. Completed request retries use cached results. Keep the provider account on Free; an API key alone cannot establish its billing plan.
 
-Only bounded saved party/item names, stock, money account names/balances, expense category names, outstanding document references, the pending task, current instruction and recent assistant-entry history are sent to Groq. Purchase costs must be supplied explicitly; selling prices are omitted from the shared catalog. File contents and financial/dashboard answer history stay outside the provider request. Attachments still use the existing local file/OCR readers and cannot directly post transactions.
+Only bounded saved party/item names, stock, money account names/balances, expense category names, loan names/outstanding principal/instalment references and dates, outstanding document references, the pending task, current instruction and recent assistant-entry history are sent to Groq. Purchase costs must be supplied explicitly; selling prices are omitted from the shared catalog. File contents and financial/dashboard answer history stay outside the provider request. Attachments still use the existing local file/OCR readers and cannot directly post transactions.
 
 The provider key stays on Vercel. The model produces named arguments; the server and database validate them and store an unposted review. Actual posting uses the existing authenticated accounting functions. No service-role key, arbitrary SQL or unrestricted screen automation is exposed. Drafts expire after 24 hours. Draft/request metadata is excluded from business backups; confirmed entries are ordinary records included in reports and backups.
 
 ## Verification
 
-Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 23; no live business entry was posted by these tests.
+Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 24; no live business entry was posted by these tests.
+
+
+## Phase 1 examples and boundaries
+
+> Create supplier Gupta Wholesale.
+
+> Create item Rice 5 kg, unit bag, selling price INR 350.
+
+> Record opening stock of 10 Rice 5 kg bags at INR 250 per unit, reason Initial inventory.
+
+> Record stock loss of 1 Rice 5 kg bag, reason Torn packaging.
+
+> Book sale of 2 Rice 5 kg bags to Meera Stores at INR 350 each, receive INR 200 into Main bank now, remaining amount due [exact current/future date].
+
+> Transfer INR 500 from Main bank to Cash today.
+
+> Create and fund Shop loan with principal INR 5000 into Main bank today.
+
+> Add one Shop loan instalment due [exact current/future date], principal INR 1000, interest INR 100.
+
+> Repay the Shop loan instalment due [exact date], principal INR 400 and interest INR 50, from Main bank today.
+
+Each request prepares one reviewed action. Create a missing party/item first, then book its transaction; compound workflows belong to a later phase. Item creation does not automatically record stock. Stock increase is supported as initial opening stock only; losses use carrying cost, not an invented purchase cost. No decimal quantities, negative balances, guessed interest rates or automatically calculated EMI. Repayment must fit outstanding principal and the selected instalment's remaining components. An explicitly unscheduled repayment does not change existing instalment commitments; the review says so. Cancelling or correcting posted records remains a normal-screen operation until the corrections phase.
+
+Query 24 adds item unit labels (existing items default to pcs) and preserves them through backups/restores. Old backups without labels restore as pcs. The assistant request/draft metadata remains excluded from backups. Review cancellation/replacement, 24-hour expiry, permission checks, shared provider quotas and cached retries remain unchanged.

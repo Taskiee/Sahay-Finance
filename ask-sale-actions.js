@@ -1,5 +1,5 @@
 const sahayAI={status:null,loading:null};
-function isSahaySaleIntent(question){return /\b(book|create|record|make|raise|prepare|add|sell|buy|open|navigate|pay|paid|received|collect|spend|spent|cancel)\b/i.test(question);}
+function isSahaySaleIntent(question){return /\b(book|create|record|make|raise|prepare|add|sell|buy|open|navigate|pay|paid|received|collect|spend|spent|transfer|borrow|repay|schedule|adjust|cancel)\b/i.test(question);}
 async function loadSahayAIStatus(){
  if(!liveWorkspace||location.protocol==='file:')return;
  if(!sahayAI.loading)sahayAI.loading=fetch('/api/ask-sahay').then(response=>response.ok?response.json():{enabled:false}).catch(()=>({enabled:false})).then(status=>{sahayAI.status=status;if(!sahayPanel.hidden)renderSahayChat();});
@@ -7,9 +7,10 @@ async function loadSahayAIStatus(){
 }
 function sahayAIModeHTML(){
  if(!liveWorkspace)return '';
- return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Credit or fully settled cash/bank sales and purchases, standalone and recurring expenses, collections, supplier payments, expected payment dates, financial explanations and screen links. Other bookkeeping actions are still being connected.</p></details></div>';
+ return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Other bookkeeping actions are still being connected.</p></details></div>';
 }
 function sahaySaleCard(turn,index){
+ const daily=sahayDailyCard(turn,index);if(daily!==null)return daily;
  const draft=turn.answer.draft;if(!draft)return '';
  const review=draft.review,kind=review.kind||'sale',labels={sale:'Sale',purchase:'Purchase',settled_sale:'Sale',settled_purchase:'Purchase',expense:'Expense',recurring_expense:'Recurring Expense',expected_date:'Expected Date',receipt:'Collection',payment:'Payment'},label=labels[kind];
  const invoice=turn.invoice_id||turn.answer.invoice_id,result=turn.result||turn.answer.result;

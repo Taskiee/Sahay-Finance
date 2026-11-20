@@ -3,10 +3,16 @@
 At the final development review, remind the owner about GST filing and verified automatic HSN/SAC and tax-rate classification. These remain deferred, are not implemented, and must not be described as regulatory compliance. Current billing uses tax-free amounts. Any later implementation needs authoritative, current rules, maintained effective dates and validation.
 
 
-## Assistant expansion after Query 23
+## Phase 1 development and testing — Query 24
 
-Complete through Query 23: shared conversation/tool registry, retained task details, credit and fully settled cash/bank sales/purchases, standalone and recurring expense payments, one-document collections/supplier payments, expected payment-date updates, review/confirmation/cancellation/replacement and calculated current-month financial overview.
+Implemented: shared assistant framework; sales/purchases with credit, partial and full settlement; parties/items with duplicate checks and saved unit labels; stock opening and loss/damage; transfers; loan creation/funding, instalment setup and scheduled/unscheduled split repayments; standalone and recurring expenses; collections/payments; expected dates; current-month financial overview; reviewed confirmation/cancellation/replacement and retry protection.
 
-Still to connect to assistant commands: partial settlement within a new sale/purchase request; quotations/proformas/orders/challans and conversions; returns/refunds; parties/items; stock operations; transfers/loans; edits to issued due dates; guarded corrections; multi-step requests. Existing normal screens are separate from assistant-command support. File extraction remains local and cannot autonomously create financial entries. Historical financial comparison and more specific financial follow-up analysis remain future work.
+Activation requires the owner to run Query 24 after Query 23. Automated tests simulate Groq output. A live sample-business interpretation check remains part of the final validation phase; no hosted business entry is posted during development.
 
-After the owner applies Query 23, check live Groq interpretation on a sample business. Automated provider tests are simulated; development tests do not write to the hosted business.
+Remaining Phase 2: quotations, proformas, orders, challans, conversions, returns and refunds through assistant commands.
+Remaining Phase 3: historical financial comparisons and more specific financial follow-up analysis.
+Remaining Phase 4: guarded posted corrections, edits to issued due dates and multi-step workflows.
+Remaining Phase 5: attachment extraction into reviewed financial entries (current file reading stays local and cannot autonomously post).
+Remaining Phase 6: live Groq/sample-business checks, full demonstration and handover. Normal screens already cover many actions still awaiting assistant integration.
+
+Supported Phase 1 boundaries: whole quantities; stock opening on unused items plus losses; current-day money/stock posting; one instalment per schedule request; explicit principal/interest; no inferred EMI or interest rate. Unscheduled repayments do not settle scheduled commitments. GST remains deferred as above.

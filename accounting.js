@@ -94,7 +94,7 @@ async function renderBooks(container, route, entity, config = {}) {
       <label>Name<input name="name" maxlength="120" required></label>
       ${isParty ? '<label>Type<select name="kind"><option value="customer">Customer</option><option value="supplier">Supplier</option></select></label>' : ""}
       <button class="primary">Add ${isParty ? "party" : "item"}</button><p class="error" role="alert"></p></form>`
-      + (isParty ? table(["Party", "Type", "Outstanding"], partyRows()) : table(["Item", "Units", "Stock cost"], items.map(row => [row.name, row.units, booksMoney(row.value_paise)])));
+      + (isParty ? table(["Party", "Type", "Outstanding"], partyRows()) : table(["Item", "Unit label", "Units", "Stock cost"], items.map(row => [row.name, row.unit_label||"pcs", row.units, booksMoney(row.value_paise)])));
   } else {
     container.innerHTML = `<h2>${title}</h2>${["cash", "banks"].includes(route) ? `<p>Balance · ${booksMoney(balances[route === "cash" ? "cash" : "bank"])}</p>` : ""}<form id="books-form">
       <label>Type<select name="kind">${kindsShown.map(key => `<option value="${key}">${postingKinds[key]}</option>`).join("")}</select></label>
