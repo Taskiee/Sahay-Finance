@@ -75,7 +75,7 @@ begin
  insert into sahay.memberships(organisation_id,user_id,role) values(org,'00000000-0000-0000-0000-000000000152','Accountant');
  insert into sahay.memberships(organisation_id,user_id,role) values(org,'00000000-0000-0000-0000-000000000153','Staff');
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000152',true);
- if public.sahay_assistant_capabilities(e)->>'version'<>'6' or jsonb_array_length(public.sahay_finance_snapshot(e)->'due_date_corrections')<>2 then raise exception 'Read access/capability wrong';end if;
+ if (public.sahay_assistant_capabilities(e)->>'version')::integer<6 or jsonb_array_length(public.sahay_finance_snapshot(e)->'due_date_corrections')<>2 then raise exception 'Read access/capability wrong';end if;
  begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected read-only rejection';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000153',true);
  begin perform public.sahay_ai_action(e,req,'confirm',1);raise exception 'Expected ownership rejection';exception when others then if sqlerrm not like '%unavailable for this account%' then raise;end if;end;

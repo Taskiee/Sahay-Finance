@@ -7,9 +7,10 @@ async function loadSahayAIStatus(){
 }
 function sahayAIModeHTML(){
  if(!liveWorkspace)return '';
- return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections and short combined tasks are available after Query 26. Other bookkeeping actions are still being connected.</p></details></div>';
+ return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections, short combined tasks and source-backed sales, purchases, expenses, collections or payments from readable attachments. Other bookkeeping actions are still being connected.</p></details></div>';
 }
 function sahaySaleCard(turn,index){
+ const attachment=sahayAttachmentCard(turn,index);if(attachment!==null)return attachment;
  const correction=sahayCorrectionCard(turn,index);if(correction!==null)return correction;
  const document=sahayDocumentCard(turn,index);if(document!==null)return document;
  const daily=sahayDailyCard(turn,index);if(daily!==null)return daily;
@@ -24,28 +25,30 @@ function sahaySaleCard(turn,index){
  return '<div class="chat-sale-card"><h3>Review '+(trade?(settled?'fully paid ':'credit '):'')+label.toLowerCase()+'</h3>'+expenseNotice+details+'<p><strong>'+(planned?'Outstanding · ':'Total · ')+booksMoney(review.total)+'</strong></p>'+(trade?'<p>'+(settled?'Document and full '+(purchase?'payment':'receipt')+' will be saved together.':'On credit · '+(purchase?'No payment':'No receipt')+' recorded.')+' Tax-free amounts under the current billing model.</p>':'')+'<p>'+escape(turn.saleError||'Nothing has been posted.')+'</p><button type="button" class="primary" data-ai-sale="confirm" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Confirm '+label+'</button> <button type="button" data-ai-sale="review" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Refresh review</button>'+(turn.answer.assistant_version===2?' <button type="button" data-ai-sale="cancel" data-ai-turn="'+index+'" '+(disabled?'disabled':'')+'>Cancel draft</button>':'')+'</div>';
 }
 function wireSahayAI(){
+ for(const input of sahayPanel.querySelectorAll('[data-attachment-check]'))input.addEventListener('change',()=>{const turn=sahayChat.turns[Number(input.dataset.attachmentCheck)];if(turn&&!turn.saleBusy&&!sahayChat.pending){turn.attachmentChecked=input.checked;renderSahayChat();}});
  for(const button of sahayPanel.querySelectorAll('[data-ai-sale]'))button.addEventListener('click',async()=>{
   const turn=sahayChat.turns[Number(button.dataset.aiTurn)],entity=liveWorkspace;if(!turn||turn.cancelled||turn.saleBusy||sahayChat.pending||turn.invoice_id||!entity)return;
-  const action=button.dataset.aiSale;turn.saleBusy=true;turn.saleError=action==='confirm'?'Saving transaction…':'Refreshing source data…';renderSahayChat();
+  const attachment=turn.answer.draft?.review.kind==='attachment_entry';if(attachment&&button.dataset.aiSale==='confirm'&&!turn.attachmentChecked)return;
+  const action=attachment&&button.dataset.aiSale==='confirm'?'confirm_attachment':button.dataset.aiSale;turn.saleBusy=true;turn.saleError=['confirm','confirm_attachment'].includes(action)?'Saving transaction…':'Refreshing source data…';renderSahayChat();
   try{
    const {data,error}=await liveAuth.client.rpc(turn.answer.assistant_version===2?'sahay_ai_action':'sahay_ai_sale',{p_entity:entity.id,p_request:turn.answer.draft.request_id,p_action:action,p_version:turn.answer.draft.version});if(error)throw error;
    if(liveWorkspace?.id!==entity.id)return;
-   if(data.cancelled){turn.cancelled=true;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;}}
-   else if(data.invoice_id){turn.invoice_id=data.invoice_id;turn.result=data.result;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;}turn.answer.text=turn.answer.draft.review.kind==='purchase'?'Credit purchase saved. Open the purchase bill to view the posted entry.':'Credit sale saved. Open the invoice to view the posted entry.';if(data.result?.text)turn.answer.text=data.result.text;turn.saleError='';render();}
-   else {turn.answer.draft=data;turn.saleError='Review refreshed. Check these details before confirming.';}
+   if(data.cancelled){turn.cancelled=true;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;sahayChat.attachmentContext=null;}}
+   else if(data.invoice_id){turn.invoice_id=data.invoice_id;turn.result=data.result;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;sahayChat.attachmentContext=null;}turn.answer.text=turn.answer.draft.review.kind==='purchase'?'Credit purchase saved. Open the purchase bill to view the posted entry.':'Credit sale saved. Open the invoice to view the posted entry.';if(data.result?.text)turn.answer.text=data.result.text;turn.saleError='';render();}
+   else {turn.answer.draft=data;turn.attachmentChecked=false;turn.saleError='Review refreshed. Check these details before confirming.';}
   }catch(error){if(liveWorkspace?.id===entity.id)turn.saleError=error.message||'Could not save. Retry uses the same transaction request.';}
   finally{turn.saleBusy=false;if(liveWorkspace?.id===entity.id)renderSahayChat();}
  });
 }
-async function requestSahayAISale(question,signal){
+async function requestSahayAISale(question,signal,{attachment=null}={}){
  if(!liveWorkspace)throw new Error('Sign in and select a business to prepare a sale or purchase.');
  if(location.protocol==='file:')throw new Error('Open the hosted Sahay website to use AI transaction entry.');
  const entity=liveWorkspace;
  const {data:session,error}=await liveAuth.client.auth.getSession();if(error||!session.session?.access_token)throw new Error('Sign in again to use AI transaction entry.');
- const history=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.files.length).slice(-2).flatMap(turn=>[{role:'user',content:turn.question.slice(0,700)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?' Prepared draft: '+JSON.stringify(turn.answer.draft.review):'')).slice(0,700)}]);
- const previous=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.files.length).at(-1)?.answer;
+ const history=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).slice(-2).flatMap(turn=>[{role:'user',content:turn.question.slice(0,700)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?' Prepared draft: '+JSON.stringify(turn.answer.draft.review):'')).slice(0,700)}]);
+ const previous=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).at(-1)?.answer;
  const intent=previous?.transaction_kind||previous?.draft?.review.kind;
- const body={assistant_version:2,entity:entity.id,question,history,task:sahayChat.assistantTask||null,replace_request:sahayChat.activeDraft||null,...(['sale','purchase'].includes(intent)?{intent}:{})};
+ const body={assistant_version:2,entity:entity.id,question,history:attachment?[]:history,...(attachment?{attachment}:{}),task:sahayChat.assistantTask||null,replace_request:sahayChat.activeDraft||null,...(['sale','purchase'].includes(intent)?{intent}:{})};
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body)));const signature=Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
  const key='sahay-ai-message/'+entity.id;let pending;try{pending=JSON.parse(sessionStorage.getItem(key));}catch{}
  if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
@@ -54,5 +57,5 @@ async function requestSahayAISale(question,signal){
  const result=await response.json();if(!response.ok)throw new Error(result.error||'AI transaction entry is unavailable. Retry or use the normal entry screens.');
  if(liveWorkspace?.id!==entity.id)throw new Error('Business changed while preparing the transaction.');
  try{sessionStorage.removeItem(key);}catch{}
- return {...result,aiSale:true};
+ return {...result,aiSale:true,...(attachment&&result.attachment_pending&&!result.cancel&&!result.invoice_id?{attachmentContext:{...attachment,instructions:[...(attachment.instructions||[]),question]}}:{})};
 }
