@@ -1,3 +1,4 @@
+let moneyStatementRequest=null;
 function moneyAccountField(snapshot,name='account_id') {
   if(!snapshot.money_accounts)return '';
   return '<label>Bank account<select name="'+name+'">'+snapshot.money_accounts.filter(a=>a.kind==='bank').map(a=>'<option value="'+escape(a.id)+'" '+(a.is_default?'selected':'')+'>'+escape(a.name)+'</option>').join('')+'</select><small>Used when Bank is selected.</small></label>';
@@ -44,6 +45,7 @@ async function renderMoneyWorkspace(route,mode,key){
       content+='</div>';
       if(selected.kind==='bank')content+=form('statement','Record bank statement','<input type="hidden" name="account_id" value="'+selected.id+'">'+input('Statement date','date','date')+input('Closing balance (INR)','closing','number','required step="0.01"'),'Save statement balance');
       workspace.innerHTML=content;
+      if(moneyStatementRequest?.entity===entity.id&&moneyStatementRequest.account===selected.id){workspace.querySelector('#money-from').value=moneyStatementRequest.from;workspace.querySelector('#money-through').value=moneyStatementRequest.to;moneyStatementRequest=null;}
       const draw=()=>{
         const from=workspace.querySelector('#money-from').value,to=workspace.querySelector('#money-through').value||'9999-12-31';
         if(from&&from>to){workspace.querySelector('#account-statement').textContent='The start date must be before the end date.';return;}

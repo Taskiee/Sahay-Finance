@@ -1,4 +1,5 @@
 const {saleProposal,purchaseProposal,pricePaise}=require('./ai-sale-model.cjs');
+const {analyseSahayFinance}=require('./finance-analysis.js');
 const {sahayFinanceOverview}=require('./assistant-finance.js');
 const {prepareOperation,operationCatalog}=require('./assistant-operations.cjs');
 const {prepareDaily,dailyActions}=require('./assistant-daily.cjs');
@@ -66,9 +67,9 @@ function assistantMessages(input,snapshot,today){
   if(count>1){count=Math.max(1,count-2);continue;}if(history.length){history.shift();continue;}throw new Error('Please shorten the instruction and try again.');
  }
 }
-function interpretAssistant(args,snapshot,today,task){
+function interpretAssistant(args,snapshot,today,task,question){
  if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Invalid assistant response. No entry was posted.');
- if(args.action==='explain_finances')return sahayFinanceOverview(snapshot,today);
+ if(args.action==='explain_finances')return analyseSahayFinance(snapshot,today,'Explain my finances. '+(question||''))||sahayFinanceOverview(snapshot,today);
  if(args.action==='navigate'){if(!screens[args.screen])throw new Error('That screen is not supported yet.');return {text:'Open '+screens[args.screen]+'.',links:[{label:'Open '+screens[args.screen],route:args.screen}],navigate:args.screen};}
  if(args.action==='unsupported')return {text:'I can prepare quotations, proformas, orders/challans, supported conversions and original-document returns/refunds; sales/purchases with credit, partial or full settlement; create parties/items; record opening stock/losses, transfers, loan funding/schedules/repayments, expenses, collections, payments and expected dates; explain finances; and open supported screens. Other actions are still being connected.',links:[]};
  if(args.action==='cancel')return {text:'The pending task is cancelled. No new entry was posted.',links:[],task:null,cancel:true};

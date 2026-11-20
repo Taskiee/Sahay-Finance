@@ -1,6 +1,6 @@
 # Activate the shared Ask Sahay assistant
 
-Run **Query 25.sql once, after Query 24**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
+**Phase 3 requires no new SQL.** Query 25 remains the latest database migration (run it once after Query 24 if not already applied). Refresh the deployed website to activate the financial-analysis update. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
 
 Phase 2 adds quotations/proformas, sale/purchase orders, delivery challans, supported quantity conversions and original-document returns/refunds. Ask Sahay uses one conversation; there is no answer-mode selector. This milestone connects:
 
@@ -15,7 +15,7 @@ Phase 2 adds quotations/proformas, sale/purchase orders, delivery challans, supp
 - Expected collection/payment dates for one open document, preserving issued due dates.
 - Customer collections against one outstanding invoice.
 - Supplier payments against one outstanding purchase bill.
-- “Explain my finances” with posted cash, bank, dues, inventory, this month’s sales/costs/expenses/profit, overdue amounts and the next seven days’ dues.
+- “Explain my finances” with posted cash/bank, dues, inventory, period-specific sales/costs/expenses/profit, comparisons, source-linked breakdowns and end-date balances.
 - Links to supported screens.
 
 Examples (use names saved in your business):
@@ -42,7 +42,7 @@ Expected-date changes affect only outstanding document lines and the cash foreca
 
 Recurring expense payment selects exactly one Pending occurrence by plan name and due date/reference. Enter the actual amount and account explicitly. Confirmation links the expense posting and marks the occurrence Paid, removing its pending forecast commitment. It cannot be paid twice; reversal through the existing expense screen returns it to Pending. Standalone expenses remain separate. General collection/payment notes remain review context, not a dedicated persisted payment-note field.
 
-Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, posted corrections and compound multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
+Financial explanations use calculations from the authenticated finance snapshot. Recognised financial questions are calculated without a Groq call, work for read-only members, and show explicit dates. Phase 3 supports historical periods and comparisons; it is not a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, posted corrections and compound multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
 
 ## Provider and data boundary
 
@@ -107,3 +107,42 @@ Returns use an original active invoice/bill, including fully paid documents. Spe
 Reviews show source links, original/remaining quantities, prices, credit/refund split and the account. Changed source revisions, allocations, payments, stock or refund funds require refreshed review. Repeated confirmations do not duplicate documents/conversions/returns. No automatic posting from attachments: explicit file questions stay with local readers, and business-document commands do not upload prior file contents. The later attachment-to-entry phase remains separate.
 
 Query 25 also fixes backup restore validation for linked invoices when unrelated money postings have zero quantity; invalid linked quantities/prices are still rejected. Tests cover actual backup restoration with conversion/return links. Existing Phase 1 and ordinary document/return screens remain supported. New document/posting dates are today; due dates may be current/future, or unspecified when creating a non-posting document. Maximum 10 lines per assistant request. Document editing and correcting posted returns remain normal-screen actions until the corrections phase.
+
+
+## Phase 3 — financial analysis (no new Supabase query)
+
+Examples:
+
+> Compare profit this month with last month.
+
+> Explain my finances for October 2026.
+
+> Show expense breakdown from 2026-10-01 to 2026-10-31.
+
+> Why has profit fallen this month?
+
+> Which product has the highest gross profit this month?
+
+> Which product has the highest gross margin this month?
+
+> Which customer has the highest sales this month?
+
+> How much does Meera Stores owe as of 2026-10-31?
+
+> Explain cash movements this month.
+
+> Explain Main bank cash this month.
+
+> How much did I refund last month?
+
+“What about last month?” retains the previous financial topic/focus. Financial questions do not discard an unposted bookkeeping task. Drilldown buttons fill an editable draft; they do not send it. Report links apply the answer’s start/end/party filters, and named-account links open statements with the requested dates.
+
+Supported periods: today/yesterday, this/last week, last/past N days, named months with optional year, this/last month, quarters, calendar years and exact date ranges. Comparisons show both actual ranges. Month-to-date comparisons align prior-month elapsed days where calendar length permits. Week comparisons use the same weekdays; year-over-year uses the corresponding prior-year dates. Margin changes are percentage points. Ambiguous financial-year settings, unsupported relative periods and invalid/future ranges ask for exact dates instead of silently using this month. This is posted analysis; Scenario Analysis remains the forecast screen.
+
+Profit and expense figures reconcile to journal entries in their posting period. Reversals are included on their reversal date, even when the original currently shows Reversed. Product/customer profitability is gross profit before shared expenses. Rankings distinguish gross profit, margin, sales, units, dues and net collections. Supplier/purchase summaries distinguish inventory acquired from expenses. Return summaries split credit against dues and refund money. Historical customer/supplier balances use activity through the end date, while ageing uses currently saved due dates because due-date history is not stored. Source screens show current names/status.
+
+Cash analysis reconciles opening + posted movement = closing. Loan funding is not revenue; principal repayment is not an expense; purchases tie up inventory before cost is recognised on sale. Combined-account transfers have zero effect, while transfers affect a selected named account. Expense categories include inventory losses and loan interest, with reversals in the correct period. Comparisons explain arithmetic contributions, without inventing market/customer causes.
+
+The detailed ledger/journal must reconcile with the supplied snapshot. Missing/inconsistent records or amounts outside the supported safe numeric range suppress period calculations. No dates, receipts or costs are invented. At most 20 ranked records and five distinct source links are shown; filtered reports retain the full scope. Generic AI fallback may still use one model request, but its financial figures are calculated from the same snapshot and requested dates rather than model-generated. Normal recognised financial questions use no model quota and perform no financial writes.
+
+Tests reconcile answers with the existing reports and with real accounting transactions in a disposable PostgreSQL database, including an Accountant member, historical returns/reversals, stock loss, loans, account transfers, balances and zero model attempts. Browser checks cover date-scoped reports/statements, editable drilldowns, followup context, read-only access, pending-task preservation, retry/missing data, business isolation and mobile width. No production business records are written during development.

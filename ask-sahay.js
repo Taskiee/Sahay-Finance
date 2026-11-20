@@ -5,7 +5,7 @@ const sahayQuestions = {
   "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
   profitability: ["Which product contributes the most gross profit?"],
 };
-const sahayChat = { route: "home", business: "sample", aiSales: false, assistantTask: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
+const sahayChat = { route: "home", business: "sample", aiSales: false, assistantTask: null, financeContext: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
 let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
@@ -109,10 +109,17 @@ function sahayAnswer(question) {
   return { text: "I can explain the sample forecast, customer collections, supplier bills, reorders, and product gross profit. Try one of the suggested questions.", links: [] };
 }
 
+function sahayFinanceActions(answer){
+  if(answer.topic!=='finance'||!answer.facts?.available||!answer.context?.period)return '';
+  const p=answer.context.period,c=answer.context.comparison;
+  const range=' from '+p.from+' to '+p.to+(c?' compared with '+c.from+' to '+c.to:'');
+  return '<div class="chat-suggestions"><div aria-label="Financial follow-up questions">'+[['Expense breakdown','Show expense breakdown'],['Product profit','Show product profit'],['Cash movements','Explain cash movements']].map(([label,prompt])=>'<button type="button" data-sahay-question="'+escape(prompt+range)+'">'+escape(label)+'</button>').join('')+'</div></div>';
+}
+
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
-  const questions = live ? ["What needs my attention this week?", "Explain my finances", "Record an expense"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const questions = live ? ["What needs my attention this week?", "Explain my finances", "Compare profit this month with last month"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
     <p class="chat-intro">${live ? "Ask about your finances or prepare a bookkeeping entry. Review and confirm before posting." : "Answers use the app’s sample dashboard figures."}</p>
     <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
@@ -123,6 +130,8 @@ function renderSahayChat() {
       `<article class="chat-turn"><div class="chat-question"><span class="chat-speaker">You</span><p class="chat-message">${escape(turn.question || "Attachments")}</p>${turn.files.map(name => `<span class="chat-source-file">${escape(name)}</span>`).join("")}</div>
       <div class="chat-reply"><span class="chat-speaker">Sahay</span><p class="chat-message">${escape(turn.answer.text)}</p>
       ${sahaySaleCard(turn,index)}
+      ${sahayFinanceActions(turn.answer)}
+      ${turn.answer.table?dashboardTable(turn.answer.table.columns.map(escape),turn.answer.table.rows.map(row=>row.map(cell=>escape(String(cell))))):""}
       ${turn.answer.links.map((link, linkIndex) => `<p class="chat-source-link"><a href="#${escape(link.route)}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</div></article>`).join("")}</div>
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
@@ -142,7 +151,7 @@ function renderSahayChat() {
     </form>`;
   sahayPanel.querySelector("#cancel-sahay-reading")?.addEventListener("click",()=>sahayChat.controller?.abort());
   sahayPanel.querySelector("#close-sahay").addEventListener("click", closeSahayChat);
-  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];sahayChat.assistantTask=null;sahayChat.activeDraft=null;renderSahayChat();});
+  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];sahayChat.assistantTask=null;sahayChat.financeContext=null;sahayChat.activeDraft=null;renderSahayChat();});
   sahayPanel.querySelector("#sahay-chat-form").addEventListener("submit", event => {
     event.preventDefault();
   });
@@ -169,7 +178,14 @@ function renderSahayChat() {
   updateSahaySend();
   wireSahayAI();
   for (const anchor of sahayPanel.querySelectorAll("[data-sahay-link]")) anchor.addEventListener("click", event => {
-    const { route, tab } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
+    const { route, tab, filters, statement } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
+    if(filters&&route.startsWith('reports/')&&typeof liveReportFilters!=='undefined'){
+      const safe={from:'',to:'',party:'',status:''};
+      for(const key of ['from','to'])if(typeof filters[key]==='string'&&financeDateOK(filters[key]))safe[key]=filters[key];
+      if(typeof filters.party==='string'&&/^[0-9a-f-]{36}$/i.test(filters.party))safe.party=filters.party;
+      Object.assign(liveReportFilters,safe);
+    }
+    if(statement&&typeof moneyStatementRequest!=='undefined'&&liveWorkspace&&/^(?:cash|banks)\/view\/[0-9a-f-]{36}$/i.test(route)&&/^[0-9a-f-]{36}$/i.test(statement.account)&&financeDateOK(statement.from)&&financeDateOK(statement.to))moneyStatementRequest={entity:liveWorkspace.id,account:statement.account,from:statement.from,to:statement.to};
     if (tab) {
       if (typeof liveWorkspace !== "undefined" && liveWorkspace) Object.assign(liveDashboardView, {tab, filter:"All", search:""});
       else Object.assign(collectionView, { tab, filter: "All", search: "" });
@@ -222,10 +238,11 @@ async function requestSahayAnswer({ question, files, signal }) {
     const answer=sahayFileAnswer(question,documents);
     return {...answer,fileResults:files.length?results:null};
   }
-  if(question && entity && sahayFinanceQuestion(question)&&!isSahaySaleIntent(question)){
+  const financeRequest=question&&entity?classifySahayFinance(question,businessDate(),sahayChat.financeContext,{pending:!!sahayChat.assistantTask}):null;
+  if(financeRequest){
     const {data,error}=await liveAuth.client.rpc('sahay_finance_snapshot',{p_entity:entity.id});
     if(error||!data||liveWorkspace?.id!==entity.id)throw new Error('Could not refresh business figures.');
-    return sahayFinanceOverview(data,businessDate(),question);
+    return analyseSahayFinance(data,businessDate(),question,sahayChat.financeContext,{request:financeRequest});
   }
   const knownDashboard=/attention|weekly (?:business )?review|short|forecast|scenario|comparison|projected|reorder|stock|profit|margin|cash|owe|dues|balance|overdue|follow up|bills? .*due/i.test(question);
   if(question && entity && (/\b(?:change|update|confirm|move|reschedule)\b/i.test(question)||isSahaySaleIntent(question)||(sahayChat.assistantTask&&!/^(?:what|why|how|show|explain|which)\b/i.test(question))||(!knownDashboard&&sahayAI.status?.enabled)))return requestSahayAISale(question,signal);
@@ -253,6 +270,7 @@ async function sendSahayQuestion() {
       delete answer.fileResults;
     }
     if(answer.superseded_request){for(const turn of sahayChat.turns)if(turn.answer.draft?.request_id===answer.superseded_request)turn.cancelled=true;sahayChat.activeDraft=null;}
+    if(answer.topic==='finance'&&answer.context)sahayChat.financeContext=answer.context;
     if(answer.task)sahayChat.assistantTask=answer.task;
     if(answer.cancel){sahayChat.assistantTask=null;sahayChat.activeDraft=null;}
     if(answer.draft&&!answer.invoice_id)sahayChat.activeDraft=answer.draft.request_id;
@@ -331,9 +349,10 @@ function closeSahayChat() {
 function setSahayChatContext(route) {
   const business=typeof liveWorkspace!=='undefined'&&liveWorkspace?liveWorkspace.id:'sample';
   if(sahayChat.business!==business){
+    if(typeof moneyStatementRequest!=='undefined')moneyStatementRequest=null;
     sahayChat.controller?.abort();
     if(sahayRecognition)sahayRecognition.stop();
-    sahayChat.business=business;sahayChat.aiSales=false;sahayChat.assistantTask=null;sahayChat.activeDraft=null;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
+    sahayChat.business=business;sahayChat.aiSales=false;sahayChat.financeContext=null;sahayChat.assistantTask=null;sahayChat.activeDraft=null;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
   }
   sahayChat.route = route;
   renderSahayChat();
