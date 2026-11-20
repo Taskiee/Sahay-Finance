@@ -1,8 +1,8 @@
 # Activate the shared Ask Sahay assistant
 
-Run **Query 24.sql once, after Query 23**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
+Run **Query 25.sql once, after Query 24**. Keep previously applied migrations; do not rerun them. Keep your existing Groq key, `SAHAY_AI_ENABLED=true` and Supabase publishable key. No new account, model download or environment variable is needed. Refresh the deployed website after the migration.
 
-Ask Sahay now uses one conversation; there is no answer-mode selector. This milestone connects:
+Phase 2 adds quotations/proformas, sale/purchase orders, delivery challans, supported quantity conversions and original-document returns/refunds. Ask Sahay uses one conversation; there is no answer-mode selector. This milestone connects:
 
 - Sales/purchases on credit, fully paid, or partially paid using saved parties/items, a named account for settlement, and a due date for the unpaid remainder.
 - Create customers/suppliers with duplicate-name checks.
@@ -42,7 +42,7 @@ Expected-date changes affect only outstanding document lines and the cash foreca
 
 Recurring expense payment selects exactly one Pending occurrence by plan name and due date/reference. Enter the actual amount and account explicitly. Confirmation links the expense posting and marks the occurrence Paid, removing its pending forecast commitment. It cannot be paid twice; reversal through the existing expense screen returns it to Pending. Standalone expenses remain separate. General collection/payment notes remain review context, not a dedicated persisted payment-note field.
 
-Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, quotations/orders/challans/conversions, returns, corrections and multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
+Financial explanations use calculations from the authenticated finance snapshot, not invented model figures. The direct “Explain my finances” route needs no Groq call, works for read-only members, and shows the current calendar month explicitly. It is not a historical comparison or a trained forecast. Forecast/source links open the existing dashboards. GST filing/classification, posted corrections and compound multi-step workflows are **not yet connected to assistant commands**; their normal screens remain available. Unsupported commands must not claim completion.
 
 ## Provider and data boundary
 
@@ -54,7 +54,7 @@ The provider key stays on Vercel. The model produces named arguments; the server
 
 ## Verification
 
-Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 24; no live business entry was posted by these tests.
+Local PostgreSQL checks cover expenses/categories, collections, supplier payments, unchanged books before confirmation, cached/repeated confirmation, stale balance and outstanding checks, cancellation/replacement, roles and own-user draft isolation. Concurrent expense checks prevent overspending. Existing credit-sale/purchase and quota/concurrency checks still pass. Browser checks cover the unified panel, clarification/task retention, intervening financial questions, replacement, confirmation, cancellation, links, mobile width and existing attachments/OCR. Provider responses in automated tests are simulated. Verify a sample business after running Query 25; no live business entry was posted by these tests.
 
 
 ## Phase 1 examples and boundaries
@@ -80,3 +80,30 @@ Local PostgreSQL checks cover expenses/categories, collections, supplier payment
 Each request prepares one reviewed action. Create a missing party/item first, then book its transaction; compound workflows belong to a later phase. Item creation does not automatically record stock. Stock increase is supported as initial opening stock only; losses use carrying cost, not an invented purchase cost. No decimal quantities, negative balances, guessed interest rates or automatically calculated EMI. Repayment must fit outstanding principal and the selected instalment's remaining components. An explicitly unscheduled repayment does not change existing instalment commitments; the review says so. Cancelling or correcting posted records remains a normal-screen operation until the corrections phase.
 
 Query 24 adds item unit labels (existing items default to pcs) and preserves them through backups/restores. Old backups without labels restore as pcs. The assistant request/draft metadata remains excluded from backups. Review cancellation/replacement, 24-hour expiry, permission checks, shared provider quotas and cached retries remain unchanged.
+
+
+## Phase 2 document commands
+
+> Create a quotation for Meera Stores: 2 Cooking Oil bottles at INR 150 each, due [exact date].
+
+> Create a purchase order for Heera Stores: 5 Cooking Oil bottles at INR 60 each.
+
+> Convert quotation [reference] in full to a sale order.
+
+> Convert 2 units from line 1 of sale order [reference] into an invoice.
+
+> Convert the remaining quantities of sale order [reference] into a delivery challan.
+
+> Invoice all remaining quantities of delivery challan [reference].
+
+> Return 1 unit from line 1 of original sales invoice [reference], reason Wrong bottle; refund any paid portion from Main bank.
+
+> Return 1 unit from original purchase bill [reference], reason Damaged packaging; receive any refund into Main bank.
+
+Saving a quotation, proforma, order or challan does not move stock or post dues. Allowed conversions: quotation → sale order (in full); sale order → invoice/challan; proforma/challan → invoice; purchase order → bill. Other sources support explicit partial quantities or an explicit all-remaining instruction. Conversions retain source prices/due dates and link source quantities to the result. Only invoice/bill conversion moves stock and posts dues. It creates a credit document; record its settlement as a separate action. Saving/converting a challan does not move stock until invoicing, matching the existing application workflow.
+
+Returns use an original active invoice/bill, including fully paid documents. Specify line position or item and quantity; ambiguous lines require a reference/position. Original cumulative-price rounding determines return value. Credit reduces each selected line's unpaid balance first; the paid portion is refunded immediately. A named account is mandatory for money movement. Sale refunds require available funds. Purchase returns require enough stock and original cost matching current carrying cost, as on the normal return screen. The assistant cannot override original prices, invent standalone refund amounts, return more than the remaining quantity or bypass stock/cost constraints. Stock, credits and refunds save in one transaction.
+
+Reviews show source links, original/remaining quantities, prices, credit/refund split and the account. Changed source revisions, allocations, payments, stock or refund funds require refreshed review. Repeated confirmations do not duplicate documents/conversions/returns. No automatic posting from attachments: explicit file questions stay with local readers, and business-document commands do not upload prior file contents. The later attachment-to-entry phase remains separate.
+
+Query 25 also fixes backup restore validation for linked invoices when unrelated money postings have zero quantity; invalid linked quantities/prices are still rejected. Tests cover actual backup restoration with conversion/return links. Existing Phase 1 and ordinary document/return screens remain supported. New document/posting dates are today; due dates may be current/future, or unspecified when creating a non-posting document. Maximum 10 lines per assistant request. Document editing and correcting posted returns remain normal-screen actions until the corrections phase.

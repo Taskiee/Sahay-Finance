@@ -207,7 +207,8 @@ function addSahayDraft(text, separator = "\n") {
 
 async function requestSahayAnswer({ question, files, signal }) {
   const entity=typeof liveWorkspace!=='undefined'?liveWorkspace:null;
-  const fileQuestion=files.length>0 || (sahayChat.documents.length>0 && /file|document|attachment|pdf|spreadsheet|word|sheet|excel/i.test(question));
+  const businessDocumentCommand=isSahaySaleIntent(question)&&/\b(invoice|bill|quotation|estimate|proforma|order|challan)\b/i.test(question)&&!/\b(file|attachment|pdf|spreadsheet|word|sheet|excel)\b/i.test(question);
+  const fileQuestion=files.length>0 || (!businessDocumentCommand&&sahayChat.documents.length>0 && /file|document|attachment|pdf|spreadsheet|word|sheet|excel/i.test(question));
   if(fileQuestion){
     const results=[];
     for(const file of files){

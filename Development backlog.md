@@ -7,9 +7,9 @@ At the final development review, remind the owner about GST filing and verified 
 
 Implemented: shared assistant framework; sales/purchases with credit, partial and full settlement; parties/items with duplicate checks and saved unit labels; stock opening and loss/damage; transfers; loan creation/funding, instalment setup and scheduled/unscheduled split repayments; standalone and recurring expenses; collections/payments; expected dates; current-month financial overview; reviewed confirmation/cancellation/replacement and retry protection.
 
-Activation requires the owner to run Query 24 after Query 23. Automated tests simulate Groq output. A live sample-business interpretation check remains part of the final validation phase; no hosted business entry is posted during development.
+Phase 1 is activated with Query 24 (owner confirmed). Phase 2 activation requires Query 25 after Query 24. Automated tests simulate Groq output. A live sample-business interpretation check remains part of the final validation phase; no hosted business entry is posted during development.
 
-Remaining Phase 2: quotations, proformas, orders, challans, conversions, returns and refunds through assistant commands.
+Phase 2 development/testing implemented in Query 25: quotations, proformas, sale/purchase orders, challans, allowed full/partial quantity conversions and original-document returns/refunds. Reviews retain source links/prices, credit/refund splits, stock/account checks and retry protection. Purchase-return carrying-cost restrictions and challan stock timing match the normal screens. Query 25 also fixes linked-invoice backup validation with zero-quantity money entries.
 Remaining Phase 3: historical financial comparisons and more specific financial follow-up analysis.
 Remaining Phase 4: guarded posted corrections, edits to issued due dates and multi-step workflows.
 Remaining Phase 5: attachment extraction into reviewed financial entries (current file reading stays local and cannot autonomously post).
