@@ -78,7 +78,7 @@ function assistantMessages(input,snapshot,today){
 }
 function interpretAssistant(args,snapshot,today,task,question){
  if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Invalid assistant response. No entry was posted.');
- if(args.action==='explain_finances')return analyseSahayFinance(snapshot,today,'Explain my finances. '+(question||''))||sahayFinanceOverview(snapshot,today);
+ if(args.action==='explain_finances')return analyseSahayFinance(snapshot,today,question||'')||{text:'I could not identify the financial question you want answered. Ask about profit, expenses, customers who owe you money, supplier dues or cash movements, and include a period if needed. I have not changed any records.',links:[]};
  if(args.action==='navigate'){if(!screens[args.screen])throw new Error('That screen is not supported yet.');return {text:'Open '+screens[args.screen]+'.',links:[{label:'Open '+screens[args.screen],route:args.screen}],navigate:args.screen};}
  if(args.action==='unsupported')return {text:'I can prepare quotations, proformas, orders/challans, supported conversions and original-document returns/refunds; sales/purchases with credit, partial or full settlement; create parties/items; record opening stock/losses, transfers, loan funding/schedules/repayments, expenses, collections, payments and expected dates; explain finances; and open supported screens. I can also review reversals, issued due-date corrections and supported combined tasks. Other actions are still being connected.',links:[]};
  if(args.action==='cancel')return {text:'The pending task is cancelled. No new entry was posted.',links:[],task:null,cancel:true};
