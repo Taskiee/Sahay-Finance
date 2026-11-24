@@ -1,0 +1,113 @@
+{
+  "phase": 1,
+  "baseCommit": "3673476",
+  "dateIndia": "2026-11-24",
+  "productionWrites": 0,
+  "productionCodeChanges": 0,
+  "provider": "controlled local responses",
+  "summary": {
+    "PASS": 7,
+    "GAP": 6,
+    "NOT RUN": 1
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "status": "PASS",
+      "subject": "Explicit zero tax is valid",
+      "observed": "Both the printed zero-tax line and a supplied zero value produce an attachment review.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B02",
+      "status": "GAP",
+      "subject": "Planner omits tax already printed in the document",
+      "observed": "A repeated null tax value repeats the same question; the returned task contains no retained verified document-tax fact. This reproduces the omission failure, not the live model decision.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B03",
+      "status": "GAP",
+      "subject": "Document extraction contract",
+      "observed": "The tool does not require a tax field or a complete structured document record. Valid tool output may omit it entirely.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B04",
+      "status": "GAP",
+      "subject": "Expense-to-sale correction without a document identifier",
+      "observed": "prepare_bookkeeping with no document_id does not automatically bind the pending file. The typed trade path asks for a customer.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B05",
+      "status": "PASS",
+      "subject": "Explicit pending-file continuation",
+      "observed": "continue_attachment keeps the source; success currently depends on the router selecting this path.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B06",
+      "status": "GAP",
+      "subject": "Read tax fact followed by resume booking",
+      "observed": "A successful document answer does not publish a reusable verified tax fact into a shared transaction draft. A later planner may omit it again.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B07",
+      "status": "GAP",
+      "subject": "English reply consistency",
+      "observed": "An unsolicited Hindi response to an English question is accepted. The current prompt asks the model to infer the user language rather than keeping an English preference.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B08",
+      "status": "PASS",
+      "subject": "Typed sale with complete controlled extraction",
+      "observed": "Produces a dated review without posting; this is not a live-provider wording test.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B09",
+      "status": "PASS",
+      "subject": "Typed purchase with complete controlled extraction",
+      "observed": "Produces a dated review without posting; this is not a live-provider wording test.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B10",
+      "status": "PASS",
+      "subject": "Typed paid expense",
+      "observed": "Produces an expense review without posting when the extraction is complete.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B11",
+      "status": "PASS",
+      "subject": "Unknown tax safety",
+      "observed": "Missing tax does not silently become zero or reach posting.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B12",
+      "status": "PASS",
+      "subject": "Unsupported extraction safety",
+      "observed": "An unsupported quantity cannot produce a review.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B14",
+      "status": "GAP",
+      "subject": "Date-only quotation despite due-date wording",
+      "observed": "The date is rejected when its evidence quote omits the word due, even though due is present in the current owner message.",
+      "evidence": "controlled local execution"
+    },
+    {
+      "id": "B13",
+      "status": "NOT RUN",
+      "subject": "Live Groq and authenticated production reproduction",
+      "observed": "No local Groq key is configured. No live provider request, hosted transaction or production-log claim is made. The supplied user transcript is the production failure evidence.",
+      "evidence": "controlled local execution"
+    }
+  ]
+}
