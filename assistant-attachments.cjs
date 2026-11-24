@@ -128,7 +128,7 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  const state=documentState.record(source,action,args,checked,missing);
  if(missing.length)return {...reply('Please confirm '+[...new Set(missing)][0]+'. I have kept this document and the verified details; you do not need to repeat them.'),task,document_state:state};
  let result=interpret(task,snapshot,today,null,input.question);
- if(!result.proposal)return {...result,attachment_pending:true,document_state:state};
+ if(!result.proposal)return {...result,attachment_pending:true,document_state:{...state,missing:state.missing.length?state.missing:[result.text.slice(0,600)]}};
  const p=result.proposal;if(!['sale','purchase','settled_sale','settled_purchase','partial_sale','partial_purchase','expense','receipt','payment'].includes(p.kind))throw Error('This attachment action is not supported.');
  const computed=p.lines?p.lines.reduce((n,l)=>n+l.units*l.price,0):p.amount;
  if(computed!==total)return {...reply('The prepared total INR '+(computed/100).toFixed(2)+' does not match the printed final total INR '+(total/100).toFixed(2)+'. Supply a complete/corrected source or resolve the discrepancy before preparing an entry.'),task};

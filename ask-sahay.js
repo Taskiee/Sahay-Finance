@@ -364,6 +364,7 @@ async function sendSahayQuestion() {
     if(sahayChat.attachmentContext&&!sahayChat.documents.some(d=>d.sha256===sahayChat.attachmentContext.sha256)&&sahayChat.documents.length)sahayChat.attachmentContext=null;
     markReplacedSahaySources();
     if(answer.attachmentContext){sahayChat.attachmentContext=answer.attachmentContext;delete answer.attachmentContext;}
+    if(answer.leave_file_draft)sahayChat.attachmentContext=null;
     if(answer.superseded_request){for(const turn of sahayChat.turns)if(turn.answer.draft?.request_id===answer.superseded_request)turn.cancelled=true;sahayChat.activeDraft=null;}
     if(answer.conversation_context)sahayChat.conversationContext=answer.conversation_context;
     if(answer.topic==='finance'&&answer.context)sahayChat.financeContext=answer.context;

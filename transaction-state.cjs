@@ -9,10 +9,24 @@ function ownerDate(text,today){
  text=String(text).replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406));
  const iso=text.match(/\b(\d{4}-\d{2}-\d{2})\b/);if(iso&&isDate(iso[1]))return iso[1];
  const dmy=text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b/);if(dmy){const d=dmy[3]+'-'+dmy[2].padStart(2,'0')+'-'+dmy[1].padStart(2,'0');if(isDate(d))return d;}
- const month=text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i);
- if(month){const m=['january','february','march','april','may','june','july','august','september','october','november','december'].indexOf(month[2].toLowerCase())+1;const d=month[3]+'-'+String(m).padStart(2,'0')+'-'+month[1].padStart(2,'0');if(isDate(d))return d;}
+ const month=text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{4})\b/i);
+ if(month){const m=['january','february','march','april','may','june','july','august','september','october','november','december'].map(m=>m.slice(0,3)).indexOf(month[2].slice(0,3).toLowerCase())+1;const d=month[3]+'-'+String(m).padStart(2,'0')+'-'+month[1].padStart(2,'0');if(isDate(d))return d;}
  if(/day after tomorrow/i.test(text))return shift(today,2);if(/\btomorrow\b/i.test(text))return shift(today,1);
  if(/day before yesterday/i.test(text))return shift(today,-2);if(/\byesterday\b/i.test(text))return shift(today,-1);if(/\btoday\b/i.test(text))return today;return null;
+}
+function dateRoles(question,value,today){
+ const q=String(question).replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406));
+ const rx=/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}|day after tomorrow|day before yesterday|today|yesterday|tomorrow)\b/gi;
+ const roles=new Set(),mentions=[...q.matchAll(rx)];let previousEnd=0;
+ for(const m of mentions){
+  const prefix=q.slice(Math.max(previousEnd,m.index-100),m.index);previousEnd=m.index+m[0].length;
+  if(ownerDate(m[0],today)!==value)continue;
+  if(/\b(?:not|isn't|wasn't|never)\s*$/i.test(prefix)){roles.add('negated');continue;}
+  if(/\b(due|pay by|payable|deadline)\b|देय/i.test(prefix))roles.add('due_date');
+  else if(/\b(payment date|date of payment|date of receipt|payment was|paid|received|receipt date)\b|भुगतान/i.test(prefix)){roles.add('payment_date');if(mentions.length===1&&/\b(book|record|prepare|create|sale|purchase|invoice)\b/i.test(prefix)&&!/\b(payment date|date of payment|date of receipt|payment was|receipt date)\b/i.test(prefix))roles.add('transaction_date');}
+  else if(/\b(occurred|occured|happened|transaction date|sale date|purchase date|date of sale|sale|purchase|invoice|bill|dated)\b|बिक्री|खरीद/i.test(prefix))roles.add('transaction_date');
+ }
+ return roles;
 }
 function stateFrom(value){
  if(!value)return{version:1,lines:[{}]};
@@ -76,9 +90,10 @@ function applyUpdates(previous,updates,question,today){
   }
   if(['transaction_date','payment_date','due_date'].includes(field)){
    if(!isDate(value)||ownerDate(quote,today)!==value)continue;
-   if(field==='transaction_date'&&/\b(date of payment|payment date|date of receipt|payment was)\b/i.test(question)&&!/\b(occurred|occured|happened|transaction date|sale date|both|same)\b/i.test(question))continue;
-   if(field==='payment_date'&&/\b(occurred|occured|happened|transaction date|sale date)\b/i.test(question)&&!/\b(paid|received|payment|receipt|both|same)\b/i.test(question)&&pending?.field!=='payment_date')continue;
-   if(field==='due_date'&&(!/\b(due|pay by|payable|deadline)\b/i.test(quote)&&pending?.field!=='due_date'||/\b(occurred|occured|happened|sale date|payment date|date of payment)\b/i.test(question)))continue;
+   const roles=dateRoles(question,value,today);
+   if(roles.has('negated')&&!roles.has(field))continue;
+   if(roles.size&&!roles.has(field)&&!(field!=='due_date'&&/\b(both|same)\b/i.test(question)))continue;
+   if(field==='due_date'&&!roles.has('due_date')&&!/\b(due|pay by|payable|deadline)\b/i.test(quote)&&pending?.field!=='due_date')continue;
    if(field==='due_date'&&['cash','bank','paid_unknown'].includes(s.settlement))continue;
   }
   if(['item_name','units','unit_price_inr'].includes(field)){
@@ -93,8 +108,8 @@ function applyUpdates(previous,updates,question,today){
  if(pending?.field==='settlement'&&/(?:नकद|कैश)|\bcash\b/i.test(question)&&!/\b(not|never|haven't|hasn't|didn't|partial|partly|partially|out of)\b|नहीं|बाकी/i.test(question)){s.settlement='cash';delete s.due_date;}
  const occurrence=question.match(/\b(?:occurred|occured|happened|sale date|transaction date)\b[^\n]{0,100}/i),payment=question.match(/\b(?:date of payment|payment date|date of receipt|payment was|received (?:the )?(?:cash|payment) on)\b[^\n]{0,100}/i);
  const occurrenceDate=occurrence?ownerDate(occurrence[0],today):null,paymentDate=payment?ownerDate(payment[0],today):null;
- if(occurrenceDate)s.transaction_date=occurrenceDate;
- if(paymentDate)s.payment_date=paymentDate;
+ if(occurrenceDate&&!dateRoles(question,occurrenceDate,today).has('negated'))s.transaction_date=occurrenceDate;
+ if(paymentDate&&!dateRoles(question,paymentDate,today).has('negated'))s.payment_date=paymentDate;
  if(pending?.field==='amount_basis'){
   if(/\b(total|for both|combined|altogether)\b/i.test(question))s.amount_basis='total';else if(/\b(each|per unit|unit price|apiece)\b/i.test(question))s.amount_basis='unit';
  }
@@ -191,4 +206,4 @@ async function runTrade({input,state,snapshot,today,cap,fetchImpl,env,deadline,r
  if(state&&!hadPending&&JSON.stringify(before)===JSON.stringify(after)&&! /^(?:review|show|continue|prepare|book)\b/i.test(q))return {text:'I could not identify a verified change to this transaction. The existing draft is kept. Tell me the field to change, or use its Confirm button after reviewing it.',links:[],trade_state:s,assistant_version:2};
  return nextTrade(s,snapshot,today,cap);
 }
-module.exports={tool,stateFrom,applyUpdates,nextTrade,runTrade,routeTrade,ownerDate,legacyTask};
+module.exports={tool,stateFrom,applyUpdates,nextTrade,runTrade,routeTrade,ownerDate,legacyTask,dateRoles};

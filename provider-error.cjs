@@ -12,7 +12,7 @@ function toolDiagnostic(data){
  const message=String(e.message||'')+' '+(typeof failed==='object'?String(failed?.reason||''):'');
  const category=/not.*(?:request.tools|provided|registered)|unknown.*(?:tool|function)/i.test(message)?'unavailable_tool':/json/i.test(message)?'invalid_json':/argument|schema|parameter/i.test(message)?'invalid_arguments':/required|must.*tool/i.test(message)?'required_tool_missing':'invalid_tool_generation';
  const name=raw.match(/(?:function=|\"name\"\s*:\s*\")([a-z_]{1,60})/i)?.[1];
- const known=['get_draft_status','financial_analysis','find_records','cash_forecast','read_attachment','continue_attachment','prepare_bookkeeping','respond','prepare_attachment_entry','patch_transaction','bookkeeping_assistant'];
+ const known=['get_draft_status','financial_analysis','find_records','cash_forecast','read_attachment','continue_attachment','prepare_bookkeeping','respond','render_reply','prepare_attachment_entry','patch_transaction','bookkeeping_assistant'];
  // No raw provider message, generated arguments, document text or credentials in logs.
  return {category,...(name?{attempted_tool:known.includes(name)?name:'unregistered_tool'}:{}),...(raw?{generation_bytes:Buffer.byteLength(raw),generation_sha256:createHash('sha256').update(raw).digest('hex')}:{} )};
 }

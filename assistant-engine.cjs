@@ -1,4 +1,5 @@
 const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
+const {languageInstruction}=require('./conversation-policy.cjs');
 const documentState=require('./document-state.cjs');
 const {providerError,groqFetch}=require('./provider-error.cjs');
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
@@ -16,7 +17,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
  if(body.replace_request&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.replace_request))throw new Error('Invalid previous draft reference.');
  const parsed=parseInput({...body,intent:undefined}),input={...parsed,task:normalizeTask(body.task),resumeTask:normalizeTask(body.resume_task),tradeState:body.trade_protocol===1?stateFrom(body.trade_state):null,origin:typeof body.bookkeeping_origin==='string'?body.bookkeeping_origin.slice(0,1000):null},cap=await rpc('sahay_assistant_capabilities',{p_entity:parsed.entity});
  if(body.trade_protocol===1&&body.trade_state&&!routeTrade(input.question,body.trade_state)){input.tradeState=null;input.task=null;input.resumeTask=null;input.origin=input.question;}
- input.businessName=cap.business_name;
+ input.businessName=cap.business_name;input.replyLanguage=['en','hi','hinglish'].includes(body.reply_language)?body.reply_language:'en';
  if(!cap.can_write)throw new Error('This account is read-only. You can review finances and records, but cannot prepare bookkeeping entries.');
  if(/^(?:have you|did you|has|is|was)\b.*\b(?:booked|posted|saved|recorded)\b/i.test(input.question.trim())){
   if(body.replace_request){const status=await rpc('sahay_conversation_draft',{p_entity:parsed.entity,p_request:body.replace_request});if(status.found)return {text:status.status==='saved'?'Yes. That reviewed draft has been saved.':'No. That draft is '+status.status+'. The requested transaction has not been posted by this draft.',links:[],assistant_version:2};}
@@ -62,7 +63,8 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   const tool=input.attachment?attachmentTool(assistantTool):plannerTool(input);
   if(!args&&input.attachment?.document_state?.document_count===1&&documentState.resumeQuestion(input.question)){const cached=prepareModelResult({action:fileAction,document_count:1,evidence:[]},input,snapshot,today);if(cached.proposal)result=cached;}
   if(!args&&!result){
-  const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today),tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
+  const plannerMessages=input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today);if(input.attachment)plannerMessages[0].content+=' '+languageInstruction(input.replyLanguage);
+  const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:plannerMessages,tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
   if(!response.ok)throw await providerError(response,'bookkeeping planner');
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
