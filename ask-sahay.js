@@ -5,7 +5,7 @@ const sahayQuestions = {
   "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
   profitability: ["Which product contributes the most gross profit?"],
 };
-const sahayChat = { mode:"ask", useDocuments:true, route: "home", business: "sample", aiSales: false, assistantTask: null, attachmentContext: null, financeContext: null, conversationContext: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
+const sahayChat = { mode:"ask", useDocuments:true, route: "home", business: "sample", aiSales: false, assistantTask: null, resumeTask:null, bookkeepingOrigin:null, attachmentContext: null, financeContext: null, conversationContext: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
 let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
@@ -138,6 +138,7 @@ function renderSahayChat() {
     ${sahayChat.documents.length ? `<div class="chat-files" aria-label="Read documents">${sahayChat.documents.map((d,i)=>`<span class="chat-file">${escape(d.name)} · Read${d.partial?' partially':''} <button type="button" data-remove-document="${i}" aria-label="Remove read document ${escape(d.name)}" ${sahayChat.pending?'disabled':''}>×</button></span>`).join('')}</div>`:''}
     ${sahayChat.documents.length&&sahayChat.mode==='bookkeeping'?`<label class="chat-intro"><input type="checkbox" id="sahay-use-documents" ${sahayChat.useDocuments?'checked':''} ${sahayChat.pending?'disabled':''}> Use the read document for this entry</label>`:''}
     ${sahayChat.attachmentContext && sahayChat.mode==='bookkeeping' ? `<p class="chat-intro">Continuing the draft from ${escape(sahayChat.attachmentContext.name)}. Say “cancel” to leave this file draft.</p>` : ""}
+    ${sahayChat.resumeTask&&sahayChat.mode==='bookkeeping'?'<button type="button" id="resume-sahay-task" '+(sahayChat.pending?'disabled':'')+'>Continue pending '+escape(sahayChat.resumeTask.action)+'</button>':''}
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
@@ -157,9 +158,10 @@ function renderSahayChat() {
   sahayPanel.querySelector('#sahay-use-documents')?.addEventListener('change',event=>{sahayChat.useDocuments=event.target.checked;});
   for(const button of sahayPanel.querySelectorAll('[data-sahay-mode]'))button.addEventListener('click',()=>{if(sahayChat.pending)return;if(sahayRecognition)sahayRecognition.stop();sahayChat.mode=button.dataset.sahayMode;sahayChat.error='';renderSahayChat();focusSahayDraft();});
   for(const button of sahayPanel.querySelectorAll('[data-remove-document]'))button.addEventListener('click',()=>{if(sahayChat.pending)return;const [removed]=sahayChat.documents.splice(Number(button.dataset.removeDocument),1);markReplacedSahaySources();if(removed?.sha256===sahayChat.attachmentContext?.sha256)sahayChat.attachmentContext=null;renderSahayChat();});
+  sahayPanel.querySelector('#resume-sahay-task')?.addEventListener('click',()=>{sahayChat.assistantTask=sahayChat.resumeTask;addSahayDraft('Continue my pending '+sahayChat.resumeTask.action+'.');});
   sahayPanel.querySelector("#cancel-sahay-reading")?.addEventListener("click",()=>sahayChat.controller?.abort());
   sahayPanel.querySelector("#close-sahay").addEventListener("click", closeSahayChat);
-  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.activeDraft=null;renderSahayChat();});
+  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.bookkeepingOrigin=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.activeDraft=null;renderSahayChat();});
   sahayPanel.querySelector("#sahay-chat-form").addEventListener("submit", event => {
     event.preventDefault();
   });
@@ -231,7 +233,7 @@ function addSahayDraft(text, separator = "\n") {
 }
 
 function markReplacedSahaySources(){
- for(const turn of sahayChat.turns){const source=turn.answer.draft?.review.source;if(source&&!turn.invoice_id&&!turn.answer.invoice_id&&!sahayChat.documents.some(d=>d.sha256===source.sha256)){turn.sourceReplaced=true;turn.attachmentChecked=false;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;}}}
+ for(const turn of sahayChat.turns){const source=turn.answer.draft?.review.source;if(source&&!turn.invoice_id&&!turn.answer.invoice_id&&!sahayChat.documents.some(d=>d.sha256===source.sha256)){turn.sourceReplaced=true;turn.attachmentChecked=false;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.bookkeepingOrigin=null;}}}
 }
 function mergeSahayDocuments(existing,incoming){
  let docs=[...existing];
@@ -318,7 +320,9 @@ async function sendSahayQuestion() {
     if(answer.conversation_context)sahayChat.conversationContext=answer.conversation_context;
     if(answer.topic==='finance'&&answer.context)sahayChat.financeContext=answer.context;
     if(answer.task)sahayChat.assistantTask=answer.task;
-    if(answer.cancel){sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.activeDraft=null;}
+    if(answer.continuation_task)sahayChat.resumeTask=answer.continuation_task;
+    if(sahayChat.mode==='bookkeeping'&&!sahayChat.bookkeepingOrigin&&!answer.cancel)sahayChat.bookkeepingOrigin=question;
+    if(answer.cancel){sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.bookkeepingOrigin=null;sahayChat.activeDraft=null;}
     if(answer.draft&&!answer.invoice_id)sahayChat.activeDraft=answer.draft.request_id;
     sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled });
     sahayChat.draft = "";
@@ -398,7 +402,7 @@ function setSahayChatContext(route) {
     if(typeof moneyStatementRequest!=='undefined')moneyStatementRequest=null;
     sahayChat.controller?.abort();
     if(sahayRecognition)sahayRecognition.stop();
-    sahayChat.business=business;sahayChat.aiSales=false;sahayChat.attachmentContext=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.assistantTask=null;sahayChat.activeDraft=null;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
+    sahayChat.business=business;sahayChat.aiSales=false;sahayChat.attachmentContext=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.bookkeepingOrigin=null;sahayChat.activeDraft=null;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
   }
   sahayChat.route = route;
   renderSahayChat();

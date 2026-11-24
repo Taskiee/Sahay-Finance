@@ -56,3 +56,25 @@ test('provider failures distinguish tool rejection from rate limits without echo
  const bad=await providerError(new Response(JSON.stringify({error:{code:'tool_use_failed',message:'secret-prompt-contents'}}),{status:400}),'bookkeeping planner');assert.match(bad.message,/HTTP 400/);assert.match(bad.message,/tool_use_failed/);assert.ok(!bad.message.includes('secret-prompt'));
  const rate=await providerError(new Response(JSON.stringify({error:{code:'rate_limit_exceeded'}}),{status:429,headers:{'retry-after':'20'}}),'conversation');assert.equal(rate.status,429);assert.match(rate.message,/20 seconds/);assert.match(rate.message,/dashboard allowance is separate/);
 });
+test('clarification and partial line fields retain the pending sale instead of repeatedly losing names and quantities',()=>{
+ const task={action:'sale',party_name:'Meera Stores',payment_terms:'cash',account_name:'Cash',lines:[{item_name:'Cooking Oil',units:2,price_inr:'50'}]};
+ const clarified=interpretAssistant({action:'clarify',intended_action:'sale',question:'Please confirm the date.'},fixture(),today,task);assert.equal(clarified.task.party_name,'Meera Stores');assert.equal(clarified.task.lines[0].units,2);
+ const snapshot=fixture();snapshot.money_accounts=[{id:'cash',name:'Cash',kind:'cash',balance:100000}];const r=interpretAssistant({action:'sale',lines:[{item_name:null,units:null,price_inr:null}]},snapshot,today,clarified.task);assert.equal(r.proposal.kind,'settled_sale');assert.equal(r.proposal.lines[0].units,2);assert.equal(r.proposal.lines[0].price,5000);
+});
+test('Create new uses the already known Hira customer name and retains the complete parent sale without another model call',async()=>{
+ const h=harness([]),task={action:'sale',party_name:'Hira Stores',posting_date:today,payment_terms:'cash',account_name:'Cash',lines:[{item_name:'Cooking Oil',units:2,price_inr:'50'}]};
+ const r=await runAssistant({entity,request,question:'Create new',history:[],task,bookkeeping_origin:'Book two Cooking Oil units for Hira Stores at 50 each in cash.'},h.options);assert.equal(r.proposal.kind,'create_party');assert.equal(r.proposal.name,'Hira Stores');assert.equal(r.proposal.party_kind,'customer');assert.deepEqual(r.continuation_task,task);assert.equal(h.calls.length,0);
+});
+test('known customer name supplied as party_name is normalized to the master name and inferred from the parent sale',async()=>{
+ const h=harness([['bookkeeping_assistant',{action:'create_party',party_name:'Hira Stores'}]]),parent={action:'sale',party_name:'Hira Stores',lines:[{item_name:'Cooking Oil',units:2,price_inr:'50'}]};
+ const r=await runAssistant({entity,request,question:'Create Hira Stores',history:[],task:parent},h.options);assert.equal(r.proposal.name,'Hira Stores');assert.equal(r.proposal.party_kind,'customer');assert.equal(r.continuation_task.lines[0].units,2);
+});
+test('a status question checks the actual active draft without reasking for a transaction or calling the planner',async()=>{
+ const h=harness([]);const rpc=async(name,args)=>name==='sahay_conversation_draft'?{found:true,status:'awaiting confirmation'}:h.options.rpc(name,args);
+ const r=await runAssistant({entity,request,question:'Have you booked the transaction?',history:[],replace_request:request,task:{action:'sale',party_name:'Hira Stores'}},{...h.options,rpc});assert.match(r.text,/awaiting confirmation/);assert.equal(h.calls.length,0);assert.equal(r.proposal,undefined);
+});
+test('saved customer existence is checked against the snapshot rather than asking the owner',async()=>{
+ const task={action:'sale',party_name:'Hira Stores',posting_date:today,payment_terms:'cash',account_name:'Cash',lines:[{item_name:'Cooking Oil',units:2,price_inr:'50'}]},args={...task,action:'clarify',intended_action:'sale',question:'Is Hira Stores an existing customer?'};
+ const missing=harness([['bookkeeping_assistant',args]]);const no=await runAssistant({entity,request,question:'Check and book my sale',history:[]},missing.options);assert.match(no.text,/could not find a saved customer named Hira Stores/);assert.equal(no.task.lines[0].units,2);
+ const found=harness([['bookkeeping_assistant',args]]);found.snapshot.parties.push({id:'hira',name:'Hira Stores',kind:'customer'});found.snapshot.money_accounts=[{id:'cash',name:'Cash',kind:'cash',balance:100000}];const yes=await runAssistant({entity,request,question:'Check and book my sale',history:[]},found.options);assert.equal(yes.proposal.kind,'settled_sale');assert.equal(yes.task.party_name,'Hira Stores');
+});

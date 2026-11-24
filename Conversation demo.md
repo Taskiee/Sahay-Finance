@@ -40,3 +40,6 @@ Enter through https://sahayfinance.vercel.app/, sign in and select the sample bu
 8. Remove retained sources, then prepare an ordinary expense and purchase. Check that the previous file is not silently used. Test an unavailable provider response: the draft/files remain and the error identifies the failing stage and HTTP/code rather than claiming every failure is an allowance limit.
 
 Record the actual question, response and any stage/HTTP/code if a live case fails. Do not share API keys, access tokens or passwords.
+
+
+For the customer prerequisite regression, start a fresh conversation with a clear today-dated sale to a genuinely missing sample customer. After the missing-customer reply, say “Create new”. The known name and customer role should appear in one Party review. Confirm Party once: the pending sale should resume automatically, retaining its fields and requiring a separate invoice approval. If the original amount/date remains ambiguous, clarify only those remaining details. A retained pending-trade button allows retry after a provider failure. “Have you booked the transaction?” must check the current draft rather than ask you to repeat the transaction. Historical posting is still unavailable; use this scenario to verify continuation, not backdating.
