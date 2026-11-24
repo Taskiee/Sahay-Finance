@@ -10,6 +10,48 @@ let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
 
+// Histories stay in this open browser session. Each chat owns its files and
+// bookkeeping context; resizing only changes layout, never transaction state.
+const sahayHistory={expanded:false,active:null,items:[]};
+const sahaySessionFields=['mode','useDocuments','aiSales','assistantTask','resumeTask','bookkeepingOrigin','tradeState','attachmentContext','financeContext','conversationContext','activeDraft','turns','documents','draft','files','error'];
+function sahayChatBusy(){return sahayChat.pending||sahayChat.listening||sahayChat.turns.some(turn=>turn.saleBusy);}
+function saveSahayConversation(){
+ const hasContent=sahayChat.turns.length||sahayChat.draft.trim()||sahayChat.files.length;
+ let item=sahayHistory.items.find(row=>row.id===sahayHistory.active);
+ if(!item&&!hasContent)return;
+ if(!item){item={id:crypto.randomUUID(),createdAt:new Date().toISOString(),state:{}};sahayHistory.items.push(item);sahayHistory.active=item.id;}
+ item.title=(sahayChat.turns[0]?.question||sahayChat.turns[0]?.files?.[0]||sahayChat.draft.trim()||sahayChat.files[0]?.name||'New chat').replace(/\s+/g,' ').slice(0,180);
+ item.state=Object.fromEntries(sahaySessionFields.map(key=>[key,sahayChat[key]]));
+}
+function resetSahayConversation(){Object.assign(sahayChat,{mode:'unified',useDocuments:true,aiSales:false,assistantTask:null,resumeTask:null,bookkeepingOrigin:null,tradeState:null,attachmentContext:null,financeContext:null,conversationContext:null,activeDraft:null,turns:[],documents:[],draft:'',files:[],error:''});}
+function newSahayConversation(){
+ if(sahayChatBusy())return;
+ saveSahayConversation();sahayHistory.active=null;resetSahayConversation();renderSahayChat();focusSahayDraft();
+}
+function selectSahayConversation(id){
+ if(sahayChatBusy()||id===sahayHistory.active)return;
+ const item=sahayHistory.items.find(row=>row.id===id);if(!item)return;
+ saveSahayConversation();sahayHistory.active=id;Object.assign(sahayChat,item.state);renderSahayChat();focusSahayDraft();
+}
+function renderSahayHistory(){
+ const node=document.querySelector('#sahay-history');
+ const expanded=sahayHistory.expanded&&!sahayPanel.hidden;
+ document.querySelector('.app-content').classList.toggle('sahay-expanded',expanded);
+ node.hidden=!expanded;if(!expanded)return;
+ const groups=new Map(),day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}),label=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'numeric',month:'long',year:'numeric'});
+ const sorted=[...sahayHistory.items].reverse().sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ for(const item of sorted){const date=day.format(new Date(item.createdAt));if(!groups.has(date))groups.set(date,[]);groups.get(date).push(item);}
+ node.innerHTML='<span class="chat-brand-mark" aria-hidden="true">✦</span><button type="button" id="new-sahay-chat" '+(sahayChatBusy()?'disabled':'')+'><span aria-hidden="true">＋</span> New chat</button><div class="chat-history-list">'+([...groups.values()].map(items=>'<section class="chat-history-group"><h3>'+escape(label.format(new Date(items[0].createdAt)))+'</h3>'+items.map(item=>'<button type="button" data-sahay-history="'+item.id+'" '+(item.id===sahayHistory.active?'aria-current="true" ':'')+(sahayChatBusy()?'disabled ':'')+'title="'+escape(item.title)+'">'+escape(item.title)+'</button>').join('')+'</section>').join('')||'<p class="chat-history-empty">Your conversations appear here.</p>')+'</div>';
+ node.querySelector('#new-sahay-chat').addEventListener('click',newSahayConversation);
+ for(const button of node.querySelectorAll('[data-sahay-history]'))button.addEventListener('click',()=>selectSahayConversation(button.dataset.sahayHistory));
+}
+function toggleSahayExpanded(){
+ const log=sahayPanel.querySelector('.chat-log'),scroll=log?.scrollTop;
+ sahayHistory.expanded=!sahayHistory.expanded;renderSahayChat();
+ const restored=sahayPanel.querySelector('.chat-log');if(restored&&scroll!==undefined)restored.scrollTop=scroll;
+ sahayPanel.querySelector('#expand-sahay').focus();
+}
+
 function sahayAnswer(question) {
   if (typeof liveWorkspace !== "undefined" && liveWorkspace) {
     if (!liveBooks) return { text: "Open Home to load this business’s posted balances.", links: [] };
@@ -117,10 +159,11 @@ function sahayFinanceActions(answer){
 }
 
 function renderSahayChat() {
+  saveSahayConversation();renderSahayHistory();
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
   const questions=live?["What needs my attention this week?","Book a sale","Record an expense from a document"]:sahayQuestions[sahayChat.route]??sahayQuestions.home;
-  sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
+  sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><div class="chat-window-controls"><button type="button" id="expand-sahay" aria-label="${sahayHistory.expanded?'Restore default view':'Enlarge Ask Sahay'}" aria-expanded="${sahayHistory.expanded}" title="${sahayHistory.expanded?'Restore default view':'Enlarge'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sahayHistory.expanded?'<path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/>':'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/>'}</svg></button><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div></div>
     <p class="chat-intro">${live?"Ask a question, describe a transaction, or attach a document. Review before posting.":"Sample preview only. Select a signed-in business for AI conversation."}</p>
     <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
@@ -158,8 +201,9 @@ function renderSahayChat() {
   for(const button of sahayPanel.querySelectorAll('[data-remove-document]'))button.addEventListener('click',()=>{if(sahayChat.pending)return;const [removed]=sahayChat.documents.splice(Number(button.dataset.removeDocument),1);markReplacedSahaySources();if(removed?.sha256===sahayChat.attachmentContext?.sha256)sahayChat.attachmentContext=null;renderSahayChat();});
   sahayPanel.querySelector('#resume-sahay-task')?.addEventListener('click',()=>{sahayChat.assistantTask=sahayChat.resumeTask;addSahayDraft('Continue my pending '+sahayChat.resumeTask.action+'.');});
   sahayPanel.querySelector("#cancel-sahay-reading")?.addEventListener("click",()=>sahayChat.controller?.abort());
+  sahayPanel.querySelector("#expand-sahay").addEventListener("click",toggleSahayExpanded);
   sahayPanel.querySelector("#close-sahay").addEventListener("click", closeSahayChat);
-  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayChat.turns=[];sahayChat.documents=[];sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.activeDraft=null;renderSahayChat();});
+  sahayPanel.querySelector("#clear-sahay").addEventListener("click",()=>{sahayHistory.items=sahayHistory.items.filter(item=>item.id!==sahayHistory.active);sahayHistory.active=null;const mode=sahayChat.mode;resetSahayConversation();sahayChat.mode=mode;renderSahayChat();});
   sahayPanel.querySelector("#sahay-chat-form").addEventListener("submit", event => {
     event.preventDefault();
   });
@@ -390,7 +434,7 @@ function openSahayChat(question, opener = sahayButton) {
 }
 
 function closeSahayChat() {
-  sahayPanel.hidden = true;
+  saveSahayConversation();sahayPanel.hidden = true;renderSahayHistory();
   if (sahayRecognition) sahayRecognition.stop();
   sahayButton.setAttribute("aria-expanded", "false");
   (sahayChat.opener?.isConnected ? sahayChat.opener : sahayButton).focus();
@@ -402,6 +446,7 @@ function setSahayChatContext(route) {
     if(typeof moneyStatementRequest!=='undefined')moneyStatementRequest=null;
     sahayChat.controller?.abort();
     if(sahayRecognition)sahayRecognition.stop();
+    sahayHistory.items=[];sahayHistory.active=null;
     sahayChat.business=business;sahayChat.aiSales=false;sahayChat.attachmentContext=null;sahayChat.financeContext=null;sahayChat.conversationContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;sahayChat.activeDraft=null;sahayChat.turns=[];sahayChat.documents=[];sahayChat.draft='';sahayChat.files=[];sahayChat.error='';
   }
   sahayChat.route = route;
