@@ -1,0 +1,24 @@
+# Phase 6 live acceptance — in progress
+
+Date: 24 November 2026 (Asia/Kolkata).
+Candidate: reliability/phase-1-baseline, 9cca4b7. Main remains 3673476. Do not treat production-only checks as candidate acceptance.
+
+## Observed production baseline
+
+Confirmed visible https://sahayfinance.vercel.app with the fictional Sahay Sample Retail Shop selected, signed-in controls and expanded Ask Sahay.
+
+- Asked: Can you explain what cash flow is in simple English? Received a natural English conceptual answer, rather than a fixed balance summary. No approval/posting occurred.
+- Follow-up: Explain that with a small shop example. Is cash flow the same as profit? Received a contextual English shop example and distinction. Quality concern: it called taxes a non-cash item and introduced a hypothetical profit without deriving it. Needs candidate retest and explanation-quality review; not a clean accuracy pass.
+- A third business-data question was attempted in the composer, but was not visibly entered or sent after a window geometry change. Do not count as executed.
+
+## Candidate acceptance still required
+
+Preview deployment for 9cca4b7 has not been identified. Connected GitHub status lookup returned 404; the browser was signed out of GitHub. Requested the Vercel Preview URL, without requesting credentials or keys.
+
+On the candidate with live Groq and hosted sample auth: verify concepts/follow-ups/general questions, recorded financial figures against reports, English default and explicit Hindi switching, original informal typed trade/clarifications, missing-master continuation, all three supplied PDFs including zero tax and direction correction, file follow-ups/replacement, explicit approvals and saved records, retry/duplicate protection, and ledger reconciliation. Record exact deployment/commit, observed outcomes and any provider stage/HTTP/code without secrets. Use disposable fictional entries only. Phase 5 local real-database checks are separate evidence and do not replace these checks.
+
+No main push, production release, hosted financial posting or Phase 6 completion is claimed.
+
+## User-directed production release
+
+The owner explicitly requested pushing all tested development changes to main and performing remaining acceptance on production instead of Preview. This overrides the earlier preview-first release sequence. Phase 6 is still incomplete: deployment and live acceptance must be verified after the push. The supplied Preview URL was confirmed in Vercel as Ready for 9cca4b7, but authentication/environment access prevented live candidate acceptance. No new SQL migration is needed. Local Query 22 edits and untracked Query 5 are excluded from release.
