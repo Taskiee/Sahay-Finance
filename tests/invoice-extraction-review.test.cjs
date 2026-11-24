@@ -1,0 +1,18 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fixture=require('./attachment-fixture.cjs'),{runAssistant}=require('../assistant-engine.cjs');
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const entity='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',request='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+function harness(f){const calls=[];return{calls,env:{GROQ_API_KEY:'test'},rpc:async(n,p)=>{calls.push({n,p});if(n==='sahay_assistant_capabilities')return{version:9,can_write:true};if(n==='sahay_finance_snapshot')return f.snapshot;if(n==='sahay_attachment_status')return{posted:false};if(n==='sahay_ai_request')return p.p_action==='begin'?{claim:'claim'}:p.p_result;throw Error('Unexpected write '+n);},fetchImpl:async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'prepare_attachment_entry',arguments:JSON.stringify(f.args)}}]}}]}))};}
+test('first extraction shows values without a posting proposal, even when all fields are complete',async()=>{
+ const f=fixture(today),h=harness(f);const r=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);assert.equal(r.proposal,undefined);assert.equal(r.extraction_review.name,f.attachment.name);assert.equal(r.extraction_review.fields.find(f=>f.field==='document_total_inr').value,'120.00');assert.ok(!h.calls.some(c=>c.n==='sahay_ai_action'));
+ const attachment={...f.attachment,instructions:[f.question],facts_from_source:true,document_state:r.document_state};h.fetchImpl=async()=>{throw Error('Unnecessary re-extraction');};
+ const next=await runAssistant({entity,request,question:'Proceed with reviewed invoice details for this purchase.',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{},attachment},h);assert.equal(next.proposal.kind,'attachment_entry');assert.equal(next.proposal.source.total,12000);
+});
+test('reviewed correction revalidates amounts and does not permit a mismatch',async()=>{
+ const f=fixture(today),h=harness(f);const r=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);
+ const next=await runAssistant({entity,request,question:'Proceed with reviewed invoice details for this purchase.\nlines.0.price_inr = 61',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{'lines.0.price_inr':'61'},attachment:{...f.attachment,instructions:[f.question],facts_from_source:true,document_state:r.document_state}},h);assert.equal(next.proposal,undefined);assert.ok(next.extraction_review);assert.match(next.text,/122.00/);
+});
+test('corrections must be authorised by matching owner text; printed source facts cannot be overwritten',async()=>{
+ const f=fixture(today),h=harness(f);await assert.rejects(runAssistant({entity,request,question:'Proceed',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{document_total_inr:'1'},attachment:f.attachment},h),/Invalid invoice correction/);
+ await assert.rejects(runAssistant({entity,request,question:'Proceed',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{due_date:'2099-12-01'},attachment:f.attachment},h),/matching owner instructions/);
+});

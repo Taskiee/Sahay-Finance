@@ -9,6 +9,7 @@ async function sahayAttachmentPayload(doc){
  return {name:doc.name,sha256:doc.sha256,sections:doc.sections,partial:false,ocr:!!doc.ocr,instructions:[]};
 }
 function sahayAttachmentCard(turn,index){
+ if(turn.answer.extraction_review)return sahayExtractionReviewCard(turn,index);
  const r=turn.answer.draft?.review;if(r?.kind!=='attachment_entry')return null;const result=turn.result||turn.answer.result,saved=turn.invoice_id||turn.answer.invoice_id;
  if(saved)return '<div class="chat-sale-card chat-sale-saved"><strong>✓ Attachment entry saved</strong><p>'+escape(result?.text||'Saved.')+'</p><p>'+buttonLink(result?.route||'reports/All%20Transactions',result?.label||'Open saved entry')+'</p></div>';
  if(turn.sourceReplaced)return '<div class="chat-sale-card"><p>This source was removed or replaced. Prepare a new review from the current document. The older draft cannot be confirmed here.</p></div>';
@@ -24,3 +25,35 @@ async function loadSahayAttachmentSources(container,entity,record,current){
 }
 
 if(typeof module!=='undefined')module.exports={wantsSahayAttachmentEntry,sahayAttachmentPayload};
+
+function sahayExtractionReviewCard(turn,index){
+ const r=turn.answer.extraction_review;
+ if(turn.sourceReplaced||turn.cancelled)return '<div class="chat-sale-card">This extraction review was replaced or cancelled.</div>';
+ const current=sahayChat.attachmentContext?.sha256===r.sha256&&!turn.reviewProceeded;
+ const fields=new Map(r.fields.map(f=>[f.field,f]));
+ const keys=['document_number','document_date','due_date','party_name','payment_terms','account_name','category_name','amount_inr','currency','tax_inr','document_total_inr'];
+ if(['sale','purchase'].includes(r.action)){const count=Math.max(1,...r.fields.map(f=>/^lines\.(\d+)\./.exec(f.field)).filter(Boolean).map(m=>+m[1]+1));for(let i=0;i<count;i++)keys.push(...['item_name','units','price_inr'].map(k=>'lines.'+i+'.'+k));}
+ const readonly=new Set(['document_number','document_date','currency','tax_inr','document_total_inr']);
+ const disabled=!current||sahayChat.pending||liveWorkspace?.role==='Accountant';
+ const controls=keys.filter(k=>k!=='category_name'||r.action==='expense').map(k=>{const f=fields.get(k),label=({document_date:'Transaction date in document',document_total_inr:'Printed total',payment_terms:'Payment status: credit / cash / bank / partial',amount_inr:'Amount paid / received now (for partial settlement or expense)'}[k]||sahayAttachmentFieldLabel(k));return '<label style="display:block;margin:10px 0">'+escape(label)+'<input style="display:block;width:100%;box-sizing:border-box" data-invoice-field="'+escape(k)+'" value="'+escape(String(turn.reviewEdits?.[k]??f?.value??''))+'" '+(readonly.has(k)||disabled?'readonly':'')+'><small>'+escape(f?'Extracted · '+f.reference:'Missing / not verified — please check the document')+'</small></label>';}).join('');
+ const original=fields.get('document_date')?.value;
+ return '<section class="chat-sale-card" data-invoice-review="'+index+'"><h3>Review extracted invoice</h3><p>'+escape(r.name)+' · '+escape(r.action)+'</p><p>Step 1 of 2 · Check the extracted details. No entry or posting has been created.</p>'+controls+'<details><summary>Source excerpts</summary>'+dashboardTable(['Field','Source','Excerpt'],r.fields.map(f=>[escape(sahayAttachmentFieldLabel(f.field)),escape(f.reference),escape(f.quote)]))+'</details>'+(original!==r.today?'<p>The document date is '+escape(original||'not verified')+'. Historical posting from files is currently unsupported; the original date remains with the saved source.</p><label><input type="checkbox" data-invoice-today '+(turn.reviewToday?'checked ':'')+(disabled?'disabled':'')+'> I choose posting today ('+escape(r.today)+') while retaining the original document date.</label>':'<p>Posting date · '+escape(r.today)+'</p>')+'<p role="status">'+escape(turn.reviewError||'Correct any missing details above. Validation follows; saving requires a separate confirmation.')+'</p><button type="button" class="primary" data-invoice-proceed="'+index+'" '+(disabled?'disabled':'')+'>Proceed to validation</button></section>';
+}
+function wireSahayExtractionReviews(){
+ for(const section of sahayPanel.querySelectorAll('[data-invoice-review]')){
+  const index=Number(section.dataset.invoiceReview),turn=sahayChat.turns[index];
+  for(const input of section.querySelectorAll('[data-invoice-field]:not([readonly])'))input.addEventListener('input',()=>{turn.reviewEdits||={};turn.reviewEdits[input.dataset.invoiceField]=input.value;});
+  section.querySelector('[data-invoice-today]')?.addEventListener('change',e=>{turn.reviewToday=e.target.checked;});
+  section.querySelector('[data-invoice-proceed]')?.addEventListener('click',async()=>{
+   if(sahayChat.pending||sahayChat.listening||sahayChat.draft.trim()||sahayChat.files.length){turn.reviewError='Send or clear your current draft and queued files before proceeding.';renderSahayChat();return;}
+   const r=turn.answer.extraction_review;
+   if(sahayChat.attachmentContext?.sha256!==r.sha256){turn.reviewError='The source changed. Review the current file first.';renderSahayChat();return;}
+   if(r.fields.find(f=>f.field==='document_date')?.value!==r.today&&!turn.reviewToday){turn.reviewError='Choose posting today above, or keep this review without posting. The original date will not be changed.';renderSahayChat();return;}
+   const edits=Object.fromEntries(Object.entries(turn.reviewEdits||{}).filter(([k,v])=>v.trim()&&String(r.fields.find(f=>f.field===k)?.value??'')!==v));
+   const question='Proceed with reviewed invoice details for this '+r.action+'.'+(turn.reviewToday?' Post today.':'')+'\n'+Object.entries(edits).map(([k,v])=>k+' = '+v).join('\n');
+   if(question.length>1000){turn.reviewError='Too many corrections for one request. Correct a smaller set first.';renderSahayChat();return;}
+   sahayChat.invoiceReviewSubmission={question,edits};sahayChat.draft=question;await sendSahayQuestion();
+   if(!sahayChat.error){turn.reviewProceeded=true;renderSahayChat();}
+  });
+ }
+}

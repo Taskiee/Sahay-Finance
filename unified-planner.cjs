@@ -32,7 +32,7 @@ async function planUnified({body,input,args,toolName,snapshot,cap,today,deadline
   if(['sahay_attachment_status','sahay_conversation_draft'].includes(name))return rpc(name,params);
   throw Error('The planner attempted an unsupported operation.');
  };
- const result=await runAssistant(plannerBody,{rpc:scopedRPC,env,fetchImpl,preloaded:{deadline,recovery}});
+ const result=await runAssistant({...plannerBody,invoice_review_flow:body.invoice_review_flow,invoice_review_submit:body.invoice_review_submit,invoice_review_edits:body.invoice_review_edits},{rpc:scopedRPC,env,fetchImpl,preloaded:{deadline,recovery}});
  if(!attachment&&input.fileContext&&(result.task||result.proposal)&&!result.cancel)result.leave_file_draft=true;
  if(attachment){
   result.trade_state=null;

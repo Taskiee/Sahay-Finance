@@ -82,7 +82,7 @@ async function runConversation(body,{rpc,env,fetchImpl}){
  const input=parseConversation(body),cap=await rpc('sahay_assistant_capabilities',{p_entity:input.entity});if(Number(cap.version||0)<8&&(!cap.can_write||Number(cap.version||0)<6))throw Error('Apply Query 28 to enable conversational Ask Sahay for this account.');
  const requestRPC=Number(cap.version||0)>=8?'sahay_conversation_request':'sahay_ai_request';
  if(body.replace_request&&!/^[a-f0-9-]{36}$/i.test(body.replace_request))throw Error('Invalid previous draft.');
- const fingerprint=createHash('sha256').update(JSON.stringify({input,replace:body.replace_request||null})).digest('hex'),base={p_entity:input.entity,p_request:input.request,p_fingerprint:fingerprint};let claim;
+ const fingerprint=createHash('sha256').update(JSON.stringify({input,invoice_review_flow:body.invoice_review_flow,invoice_review_submit:body.invoice_review_submit,invoice_review_edits:body.invoice_review_edits,replace:body.replace_request||null})).digest('hex'),base={p_entity:input.entity,p_request:input.request,p_fingerprint:fingerprint};let claim;
  try{
   const reservation=await rpc(requestRPC,{...base,p_action:'begin'});if(reservation.cached)return reservation.cached;claim=reservation.claim;if(!claim)throw Error('The conversation request could not be started.');
   const snapshot=await rpc('sahay_finance_snapshot',{p_entity:input.entity}),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -107,7 +107,7 @@ async function runConversation(body,{rpc,env,fetchImpl}){
     result={...result,text:answer};
    }
    result={...result,conversation_version:1,...(fileStates.size?{document_states:[...fileStates.values()]}:{})};if(result.proposal||result.task||result.cancel){result.assistant_version=2;if(body.replace_request&&(result.task||result.cancel))result.supersedes=body.replace_request;result.conversation_context=context;}result.conversation_context={...(result.conversation_context||context),reply_language:language};return rpc(requestRPC,{...base,p_action:'finish',p_claim:claim,p_result:result});};
-  if(body.mode==='unified'&&cap.can_write&&input.fileContext?.document_state?.document_count===1&&!input.newDocumentIds.length&&(documentState.postingDateReply(input.question)||documentState.pendingDueReply(input.question,input.fileContext))){
+  if(body.mode==='unified'&&cap.can_write&&input.fileContext?.document_state?.document_count===1&&!input.newDocumentIds.length&&(body.invoice_review_submit===true||documentState.postingDateReply(input.question)||documentState.pendingDueReply(input.question,input.fileContext))){
    return finish(await planUnified({body,input,args:{},toolName:'continue_attachment',snapshot,cap,today,deadline,recovery,rpc,env,fetchImpl}));
   }
   for(let round=0;round<4;round++){
