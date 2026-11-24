@@ -1,4 +1,5 @@
 const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
+const documentState=require('./document-state.cjs');
 const {providerError,groqFetch}=require('./provider-error.cjs');
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
 const {parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment}=require('./assistant-attachments.cjs');
@@ -25,7 +26,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   const status=await rpc('sahay_conversation_draft',{p_entity:parsed.entity,p_request:body.replace_request});
   if(status.found)return {text:status.status==='saved'?'This draft has already been saved. Check its source record.':['cancelled','expired'].includes(status.status)?'This draft is '+status.status+'. Prepare a fresh review; nothing new was posted.':'Use the Confirm button on the reviewed draft to save it. Typing a message does not post an entry.',links:[],assistant_version:2};
  }
- if(body.attachment!==undefined){input.attachment=parseAttachment(body.attachment,input.question);if(Number(cap.version||0)<7)throw new Error('Apply Query 27 to enable reviewed attachment entries.');}
+ if(body.attachment!==undefined){input.attachment=parseAttachment(body.attachment,input.question);input.attachment.entity=parsed.entity;if(Number(cap.version||0)<7)throw new Error('Apply Query 27 to enable reviewed attachment entries.');}
  const hash=fingerprint({...parsed,question:parsed.question+'\nContext:'+JSON.stringify({task:input.task,trade:input.tradeState,resume:input.resumeTask,origin:input.origin,replace:body.replace_request||null,...(input.attachment?{attachment:input.attachment}:{})})});
  const base={p_entity:parsed.entity,p_request:parsed.request,p_fingerprint:hash};let claim;
  try{
@@ -59,13 +60,15 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   else if(input.attachment&&!fileAction)result={text:'Nothing has been posted. Is this a sale, purchase, expense, customer collection or supplier payment? Please state one action for this document.',links:[],attachment_pending:true};
   else {
   const tool=input.attachment?attachmentTool(assistantTool):plannerTool(input);
-  if(!args){
+  if(!args&&input.attachment?.document_state?.document_count===1&&documentState.resumeQuestion(input.question)){const cached=prepareModelResult({action:fileAction,document_count:1,evidence:[]},input,snapshot,today);if(cached.proposal)result=cached;}
+  if(!args&&!result){
   const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today),tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
   if(!response.ok)throw await providerError(response,'bookkeeping planner');
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
   try{args=JSON.parse(calls[0].function.arguments);}catch{throw new Error('The assistant response was incomplete. Please retry.');}
   }
+  if(!result){
   if(args.action==='clarify'&&args.intended_action==='create_party'&&pendingMaster&&name&&kind)args={...args,action:'create_party',name,party_kind:kind};
   if(args.action==='create_party'){args.name=args.name||args.party_name||name;args.party_kind=args.party_kind||kind;}
   if(body.trade_protocol===1&&!input.attachment&&['sale','purchase'].includes(args.action==='clarify'?args.intended_action:args.action))result=await runTrade({input,state:body.trade_state,snapshot,today,cap,fetchImpl,env,deadline,recovery});
@@ -76,6 +79,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
    else if(!matches.length)result.text='I could not find a saved '+role+' named '+result.task.party_name+'. Say “Create new” to review that '+role+' record. I have kept the pending '+result.task.action+' details; nothing has been posted.';
   }
 
+  }
   if(['create_party','create_item'].includes(result.task?.action)&&parent)result.continuation_task=parent;
   }
   if(result.proposal&&['workflow','reverse_entry','issued_due_date'].includes(result.proposal.kind)&&Number(cap.version||0)<6)throw new Error('Apply Query 26 to enable Phase 4 corrections and combined tasks.');

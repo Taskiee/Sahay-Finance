@@ -279,7 +279,7 @@ function markReplacedSahaySources(){
 }
 function mergeSahayDocuments(existing,incoming){
  let docs=[...existing];
- for(const doc of incoming){docs=docs.filter(d=>d.name!==doc.name&&d.sha256!==doc.sha256);docs.push(doc);}
+ for(const doc of incoming){const previous=docs.find(d=>d.sha256===doc.sha256&&JSON.stringify(d.sections)===JSON.stringify(doc.sections));if(previous?.document_state&&!doc.document_state)doc.document_state=previous.document_state;docs=docs.filter(d=>d.name!==doc.name&&d.sha256!==doc.sha256);docs.push(doc);}
  if(docs.length>5)throw new Error('Keep up to five read documents. Remove an older document before adding another.');
  return docs;
 }
@@ -355,6 +355,11 @@ async function sendSahayQuestion() {
       sahayChat.useDocuments=true;
       sahayChat.documents=mergeSahayDocuments(sahayChat.documents,answer.fileResults.filter(r=>r.status==='read'));
       delete answer.fileResults;
+    }
+    const states=[...(answer.document_states||[]),...(answer.document_state?[answer.document_state]:[])];
+    for(const state of states){
+      const document=sahayChat.documents.find(d=>d.sha256===state.sha256);if(document)document.document_state=state;
+      if(sahayChat.attachmentContext?.sha256===state.sha256)sahayChat.attachmentContext.document_state=state;
     }
     if(sahayChat.attachmentContext&&!sahayChat.documents.some(d=>d.sha256===sahayChat.attachmentContext.sha256)&&sahayChat.documents.length)sahayChat.attachmentContext=null;
     markReplacedSahaySources();
