@@ -3,7 +3,7 @@ insert into auth.users values('00000000-0000-0000-0000-000000000001',now()),('00
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 select public.sahay_initial_setup('AI tests','AI Shop','','Trading / Distribution','1 April');
 do $$
-declare e uuid;org uuid;c uuid;i uuid;request uuid:=gen_random_uuid();response jsonb;claim uuid;result jsonb;payload jsonb;invoice uuid;before_count integer;fingerprint text:=repeat('a',64);today date:=(now() at time zone 'Asia/Kolkata')::date;
+declare e uuid;org uuid;c uuid;i uuid;request uuid:=gen_random_uuid();response jsonb;claim uuid;result jsonb;payload jsonb;invoice uuid;before_count integer;burst integer:=3;fingerprint text:=repeat('a',64);today date:=(now() at time zone 'Asia/Kolkata')::date;
 begin
  select id,organisation_id into e,org from sahay.entities where name='AI Shop';
  c:=public.sahay_add_master(e,'party','Meera Stores','customer');i:=public.sahay_add_master(e,'item','Cooking Oil','item');
@@ -33,7 +33,8 @@ begin
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
  begin perform public.sahay_ai_sale(e,request,'review');raise exception 'Expected other-user draft denial';exception when others then if sqlerrm not in ('Sale draft unavailable for this account','Transaction draft unavailable for this account') then raise;end if;end;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
- for idx in 1..2 loop response:=public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');end loop;
+ if to_regprocedure('public.sahay_assistant_capabilities(uuid)') is not null then execute 'select coalesce((public.sahay_assistant_capabilities($1)->>''burst_per_minute'')::int,3)' into burst using e;end if;
+ for idx in 1..(burst-1) loop response:=public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');end loop;
  begin perform public.sahay_ai_request(e,gen_random_uuid(),fingerprint,'begin');raise exception 'Expected minute limit';exception when others then if sqlerrm<>'AI is busy. Wait a minute before trying again' then raise;end if;end;
  update sahay.ai_attempts set created_at=now()-interval '2 minutes';
  insert into sahay.ai_attempts select gen_random_uuid(),e,auth.uid(),request,now()-interval '2 minutes' from generate_series(1,97);

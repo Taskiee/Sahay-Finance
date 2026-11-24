@@ -1,3 +1,4 @@
+const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
 const {providerError}=require('./provider-error.cjs');
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
 const {parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment}=require('./assistant-attachments.cjs');
@@ -9,8 +10,10 @@ function prepareModelResult(args,input,snapshot,today){
   return input.attachment?prepareAttachment(args,input,snapshot,today,interpretAssistant):interpretAssistant(args,snapshot,today,input.task,input.question);
 }
 async function runAssistant(body,{rpc,env,fetchImpl}){
+ const deadline=Date.now()+45000;
  if(body.replace_request&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.replace_request))throw new Error('Invalid previous draft reference.');
- const parsed=parseInput({...body,intent:undefined}),input={...parsed,task:normalizeTask(body.task),resumeTask:normalizeTask(body.resume_task),origin:typeof body.bookkeeping_origin==='string'?body.bookkeeping_origin.slice(0,1000):null},cap=await rpc('sahay_assistant_capabilities',{p_entity:parsed.entity});
+ const parsed=parseInput({...body,intent:undefined}),input={...parsed,task:normalizeTask(body.task),resumeTask:normalizeTask(body.resume_task),tradeState:body.trade_protocol===1?stateFrom(body.trade_state):null,origin:typeof body.bookkeeping_origin==='string'?body.bookkeeping_origin.slice(0,1000):null},cap=await rpc('sahay_assistant_capabilities',{p_entity:parsed.entity});
+ if(body.trade_protocol===1&&body.trade_state&&!routeTrade(input.question,body.trade_state)){input.tradeState=null;input.task=null;input.resumeTask=null;input.origin=input.question;}
  if(!cap.can_write)throw new Error('This account is read-only. You can review finances and records, but cannot prepare bookkeeping entries.');
  if(/^(?:have you|did you|has|is|was)\b.*\b(?:booked|posted|saved|recorded)\b/i.test(input.question.trim())){
   if(body.replace_request){const status=await rpc('sahay_conversation_draft',{p_entity:parsed.entity,p_request:body.replace_request});if(status.found)return {text:status.status==='saved'?'Yes. That reviewed draft has been saved.':'No. That draft is '+status.status+'. The requested transaction has not been posted by this draft.',links:[],assistant_version:2};}
@@ -21,13 +24,18 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   if(status.found)return {text:status.status==='saved'?'This draft has already been saved. Check its source record.':['cancelled','expired'].includes(status.status)?'This draft is '+status.status+'. Prepare a fresh review; nothing new was posted.':'Use the Confirm button on the reviewed draft to save it. Typing a message does not post an entry.',links:[],assistant_version:2};
  }
  if(body.attachment!==undefined){input.attachment=parseAttachment(body.attachment,input.question);if(Number(cap.version||0)<7)throw new Error('Apply Query 27 to enable reviewed attachment entries.');}
- const hash=fingerprint({...parsed,question:parsed.question+'\nContext:'+JSON.stringify({task:input.task,resume:input.resumeTask,origin:input.origin,replace:body.replace_request||null,...(input.attachment?{attachment:input.attachment}:{})})});
+ const hash=fingerprint({...parsed,question:parsed.question+'\nContext:'+JSON.stringify({task:input.task,trade:input.tradeState,resume:input.resumeTask,origin:input.origin,replace:body.replace_request||null,...(input.attachment?{attachment:input.attachment}:{})})});
  const base={p_entity:parsed.entity,p_request:parsed.request,p_fingerprint:hash};let claim;
  try{
   const reservation=await rpc('sahay_ai_request',{...base,p_action:'begin'});if(reservation.cached)return reservation.cached;claim=reservation.claim;if(!claim)throw new Error('Assistant request could not be started.');
   if(input.attachment&&!/^(?:cancel|cancel draft|stop)$/i.test(input.question.trim())){const seen=await rpc('sahay_attachment_status',{p_entity:parsed.entity,p_hash:input.attachment.sha256});if(seen?.posted)throw new Error('This file has already been posted. Open its saved entry instead of uploading it again.');}
   const snapshot=await rpc('sahay_finance_snapshot',{p_entity:parsed.entity});
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if(body.trade_protocol===1&&!input.attachment&&routeTrade(input.question,body.trade_state)){
+   const result=await runTrade({input,state:input.tradeState,snapshot,today,cap,fetchImpl,env,deadline});
+   if(body.replace_request&&(result.task||result.cancel||result.proposal))result.supersedes=body.replace_request;
+   return await rpc('sahay_ai_request',{...base,p_action:'finish',p_claim:claim,p_result:result});
+  }
   let args;
   const parent=['sale','purchase'].includes(input.task?.action)?input.task:input.resumeTask;
   const role=parent?.action==='sale'?'customer':parent?.action==='purchase'?'supplier':null;
@@ -58,8 +66,9 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   }
   if(args.action==='clarify'&&args.intended_action==='create_party'&&pendingMaster&&name&&kind)args={...args,action:'create_party',name,party_kind:kind};
   if(args.action==='create_party'){args.name=args.name||args.party_name||name;args.party_kind=args.party_kind||kind;}
-  result=prepareModelResult(args,input,snapshot,today);
-  if(args.action==='clarify'&&['sale','purchase'].includes(result.task?.action)&&result.task.party_name&&/\b(existing|already saved|already.*customer|party list)\b/i.test(args.question)&&! /\b(total|unit|date|price|amount|cash|credit)\b/i.test(args.question)){
+  if(body.trade_protocol===1&&!input.attachment&&['sale','purchase'].includes(args.action==='clarify'?args.intended_action:args.action))result=await runTrade({input,state:body.trade_state,snapshot,today,cap,fetchImpl,env,deadline});
+  else result=prepareModelResult(args,input,snapshot,today);
+  if(!result.trade_state&&args.action==='clarify'&&['sale','purchase'].includes(result.task?.action)&&result.task.party_name&&/\b(existing|already saved|already.*customer|party list)\b/i.test(args.question)&&! /\b(total|unit|date|price|amount|cash|credit)\b/i.test(args.question)){
    const role=result.task.action==='sale'?'customer':'supplier',matches=(snapshot.parties||[]).filter(p=>p.kind===role&&p.name.trim().toLowerCase()===result.task.party_name.trim().toLowerCase());
    if(matches.length===1)result=interpretAssistant({...result.task,party_name:matches[0].name},snapshot,today,result.task,input.question);
    else if(!matches.length)result.text='I could not find a saved '+role+' named '+result.task.party_name+'. Say “Create new” to review that '+role+' record. I have kept the pending '+result.task.action+' details; nothing has been posted.';
@@ -74,6 +83,7 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   if((result.task||result.cancel)&&body.replace_request)result.supersedes=body.replace_request;
   if(result.cancel){result.task=null;result.continuation_task=null;}
   else if(!result.continuation_task&&input.resumeTask)result.continuation_task=input.resumeTask;
+  if(body.trade_protocol===1&&!input.attachment&&!routeTrade(input.question,body.trade_state))result.trade_state=null;
   result.assistant_version=2;
   return await rpc('sahay_ai_request',{...base,p_action:'finish',p_claim:claim,p_result:result});
  }catch(error){if(claim)try{await rpc('sahay_ai_request',{...base,p_action:'fail',p_claim:claim});}catch{}throw error;}

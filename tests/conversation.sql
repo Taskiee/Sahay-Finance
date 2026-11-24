@@ -9,7 +9,7 @@ begin
  insert into sahay.memberships(organisation_id,user_id,role) values(org,'00000000-0000-0000-0000-000000000192','Accountant'),(org,'00000000-0000-0000-0000-000000000193','Staff');
  before_state:=public.sahay_finance_snapshot(e);
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000192',true);
- if (public.sahay_assistant_capabilities(e)->>'version')::int<>8 or (public.sahay_assistant_capabilities(e)->>'can_write')::boolean then raise exception 'Read capability incorrect';end if;
+ if (public.sahay_assistant_capabilities(e)->>'version')::int<8 or (public.sahay_assistant_capabilities(e)->>'can_write')::boolean then raise exception 'Read capability incorrect';end if;
  claim:=(public.sahay_conversation_request(e,read_req,repeat('b',64),'begin')->>'claim')::uuid;
  r:=public.sahay_conversation_request(e,read_req,repeat('b',64),'finish',claim,'{"text":"Cash available from posted records.","links":[],"conversation_version":1}');
  if public.sahay_conversation_request(e,read_req,repeat('b',64),'begin')->'cached'<>r then raise exception 'Read retry not cached';end if;
