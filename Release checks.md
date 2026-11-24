@@ -288,3 +288,5 @@ Conversational release validation: 143 unit/API tests passed, plus the conversat
 
 
 Conversational routing recovery: status checks are awaited before hosted questions, bypass the browser cache, retry after failure and time out after ten seconds. Unavailable/disabled/legacy deployments show a retryable error rather than silently substituting keyword balances. Exact reported cashflow and balance-sheet wording, failure recovery and draft preservation pass in browser tests with scripted provider replies; attachment browser and 25 API checks also pass. Live authenticated Groq acceptance remains pending. Frontend shell/composer assets use no-store headers.
+
+Sample-preview routing guard: hosted questions without an active business cannot silently use sample answers. The panel explicitly says Groq is not used and links to account/business selection; failed submission preserves the draft. Browser regression passes for the reported cashflow wording with no selected workspace.

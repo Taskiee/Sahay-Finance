@@ -121,7 +121,7 @@ function renderSahayChat() {
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
   const questions = live ? ["What needs my attention this week?", "Explain my finances", "Compare profit this month with last month"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <p class="chat-intro">${live ? "Ask about your finances or prepare a bookkeeping entry. Review and confirm before posting." : "Answers use the app’s sample dashboard figures."}</p>
+    <p class="chat-intro">${live ? "Ask about your finances or prepare a bookkeeping entry. Review and confirm before posting." : "Sample preview only. Select a signed-in business for AI conversation."}</p>
     <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
     ${sahayAIModeHTML()}
@@ -225,6 +225,9 @@ function addSahayDraft(text, separator = "\n") {
 
 async function requestSahayAnswer({ question, files, signal }) {
   const entity=typeof liveWorkspace!=='undefined'?liveWorkspace:null;
+  if(question&&!entity&&location.protocol!=='file:'&&['https:','http:'].includes(location.protocol)){
+    throw new Error('This is the sample preview; Groq has not been called. Sign in and select your business from the link above, then ask again. Your question is kept here.');
+  }
   // Await a fresh check so panel loading cannot race a send or cache failure forever.
   if(question&&entity&&location.protocol!=='file:'){
     const status=await loadSahayAIStatus();
