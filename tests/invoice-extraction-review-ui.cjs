@@ -62,6 +62,13 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
   assert.equal(await page.locator('[data-invoice-field="party_name"]').inputValue(),'Hira Stores');
   assert.equal(await page.locator('[data-invoice-field="document_date"]').inputValue(),'2026-11-24');
   assert.equal(await page.locator('[data-invoice-field="due_date"]').inputValue(),'2026-11-30');
+  const diagnostic=page.locator('.chat-extraction-diagnostics');
+  await diagnostic.locator('summary').click();
+  assert.match(await diagnostic.innerText(),/1. Text extracted in your browser/);
+  assert.match(await diagnostic.innerText(),/2026-11-30/);
+  assert.match(await diagnostic.innerText(),/Groq extraction/);
+  assert.match(await diagnostic.innerText(),/3. Application field checks/);
+  assert.match(await diagnostic.innerText(),/accepted/);
   const firstCalls=extractions;
   await page.locator('[data-invoice-field="lines.0.price_inr"]').fill('76');
   const firstChoice=page.locator('[data-invoice-today]');if(await firstChoice.count())await firstChoice.check();

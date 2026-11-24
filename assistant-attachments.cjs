@@ -93,6 +93,7 @@ function resolveEvidence(source,e,value){
  return explicit&&matches.length>1&&new Set(matches.map(m=>norm(m.quote))).size===1?matches[0]:null;
 }
 function prepareAttachment(args,input,snapshot,today,interpret){
+ const rawExtraction=structuredClone(args||{}),decisions=[];
  const source=input.attachment,action=attachmentAction(source.ownerText)||(source.infer_action?args?.action:source.proposed_action),missing=[];
  if(args&&args.action===action)args=documentState.hydrate(args,source,action,input.question,resolveEvidence);
  const reply=text=>({text:'Nothing has been posted. '+text,links:[],attachment_pending:true,task:{action}});
@@ -103,10 +104,11 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  if(!Array.isArray(args.evidence)||args.evidence.length>48)throw Error('Source evidence is incomplete. Retry with a clearer document.');
  const checked=[];
  const proof=(field,value,userOnly=false,fileOnly=false)=>{
-  if(value===undefined||value===null||value===''){missing.push(field==='party_name'?'the exact saved '+(action==='purchase'||action==='payment'?'supplier':'customer')+' name':sahayAttachmentFieldLabel(field));return false;}
+  if(value===undefined||value===null||value===''){decisions.push({field,status:'missing',reason:'No value after source/retained-fact recovery.'});missing.push(field==='party_name'?'the exact saved '+(action==='purchase'||action==='payment'?'supplier':'customer')+' name':sahayAttachmentFieldLabel(field));return false;}
   const candidates=args.evidence.filter(e=>evidenceField(e?.field)===field&&(!userOnly||e.origin==='user')&&(!fileOnly||e.origin==='file'));
   let found,evidence;for(const candidate of candidates){const resolved=resolveEvidence(source,candidate,value);if(resolved&&!(field==='tax_inr'&&candidate.origin==='file'&&!/\b(tax|gst|cgst|sgst|igst|vat|cess)\b/i.test(resolved.quote))){found=resolved;evidence=candidate;break;}}
-  if(!found){missing.push(sahayAttachmentFieldLabel(field)+' (not verified in the document or your instructions)');return false;}
+  if(!found){decisions.push({field,status:'rejected',value,reason:candidates.length?'The quoted excerpt could not be resolved to the source or did not verify this value.':'No evidence citation with the required source/owner authority.'});missing.push(sahayAttachmentFieldLabel(field)+' (not verified in the document or your instructions)');return false;}
+  decisions.push({field,status:'accepted',value,reason:'Verified against '+found.reference+'.'});
   checked.push({field,origin:evidence.origin,reference:found.reference,quote:found.quote});return true;
  };
  proof('document_total_inr',args.document_total_inr,false,true);proof('currency',args.currency);proof('document_date',args.document_date);proof('tax_inr',args.tax_inr);
@@ -129,7 +131,7 @@ function prepareAttachment(args,input,snapshot,today,interpret){
   task.lines=(Array.isArray(args.lines)?args.lines:[]).slice(0,10).map((l,i)=>{const out={};for(const key of ['item_name','units','price_inr',...(l?.unit_label?['unit_label']:[])])if(proof('lines.'+i+'.'+key,l?.[key]))out[key]=l[key];return out;});
  }
  const state=documentState.record(source,action,args,checked,missing);
- if(input.reviewFlow&&!input.reviewSubmit)return {text:'Review the extracted invoice details below. Correct missing or incorrect fields, then select Proceed to validation. Nothing has been posted.',links:[],attachment_pending:true,task,document_state:state,extraction_review:{sha256:source.sha256,name:source.name,action,today,fields:state.facts.map(f=>({field:f.field,value:f.value,reference:f.reference,quote:f.quote})),missing:state.missing}};
+ if(input.reviewFlow&&!input.reviewSubmit)return {text:'Review the extracted invoice details below. Correct missing or incorrect fields, then select Proceed to validation. Nothing has been posted.',links:[],attachment_pending:true,task,document_state:state,extraction_review:{sha256:source.sha256,name:source.name,action,today,fields:state.facts.map(f=>({field:f.field,value:f.value,reference:f.reference,quote:f.quote})),missing:state.missing,diagnostics:require('./extraction-diagnostics.cjs').buildDiagnostics(rawExtraction,decisions,input.modelExtracted?'Groq extraction':'Retained facts / owner corrections (no new Groq extraction)')}};
  if(documentState.postingDateReply(input.question)==='original'&&args.document_date!==today)return {...reply('The original invoice date is '+args.document_date+'. File-backed entries currently post on today’s date ('+today+'); posting this file on its original date is not supported. I have kept the original date and verified details. You can choose to post today with the original date retained as source context, or cancel. No date has been changed.'),task,document_state:state};
  if(missing.length)return {...reply('Please confirm '+[...new Set(missing)][0]+'. I have kept this document and the verified details; you do not need to repeat them.'),task,document_state:state};
  let result=interpret(task,snapshot,today,null,input.question);

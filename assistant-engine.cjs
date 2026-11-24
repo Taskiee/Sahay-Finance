@@ -91,6 +91,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
   try{args=JSON.parse(calls[0].function.arguments);}catch{throw new Error('The assistant response was incomplete. Please retry.');}
+  input.modelExtracted=true;
   }
   if(!result){
   if(args.action==='clarify'&&args.intended_action==='create_party'&&pendingMaster&&name&&kind)args={...args,action:'create_party',name,party_kind:kind};
