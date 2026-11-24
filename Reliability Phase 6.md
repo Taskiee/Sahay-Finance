@@ -22,3 +22,7 @@ No main push, production release, hosted financial posting or Phase 6 completion
 ## User-directed production release
 
 The owner explicitly requested pushing all tested development changes to main and performing remaining acceptance on production instead of Preview. This overrides the earlier preview-first release sequence. Phase 6 is still incomplete: deployment and live acceptance must be verified after the push. The supplied Preview URL was confirmed in Vercel as Ready for 9cca4b7, but authentication/environment access prevented live candidate acceptance. No new SQL migration is needed. Local Query 22 edits and untracked Query 5 are excluded from release.
+
+## Invoice settlement recovery — 25 November 2026
+
+Closed a validation gap where absent payment terms/due dates escaped source validation and reached the legacy credit-only error. Required transaction fields now remain source-validated; explicit unambiguous Credit - unpaid source text can restore model-omitted terms with evidence. Past due dates get a focused response containing the supplied date, and date-only answers to pending due-date questions bypass general routing without modifying amounts. Existing unsupported-tax, account authority, reconciliation, approval and posting-date safeguards remain. Local PDF browser regressions passed; live Groq/hosted sample posting is still unverified at this checkpoint.

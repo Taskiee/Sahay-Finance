@@ -53,7 +53,7 @@ function valueInQuote(value,quote){
  if(typeof value==='number'||typeof value==='string'&&/^\d+(?:\.\d{1,2})?$/.test(value))return [...quote.replace(/,/g,'').matchAll(/(?<![\d.])[-+]?\d+(?:\.\d+)?(?![\d.])/g)].some(m=>{const q=quote.replace(/,/g,''),parentheses=/\(\s*(?:₹|INR|Rs\.?)?\s*$/.test(q.slice(0,m.index))&&/^\s*\)/.test(q.slice(m.index+m[0].length));return Number(m[0])*(parentheses?-1:1)===Number(value);});
  if(realDate(value)){
   if(quote.includes(value))return true;
-  for(const m of quote.matchAll(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/g)){const a=+m[1],b=+m[2],year=m[3];if(a<=12&&b<=12&&a!==b)continue;const day=a>12||a===b?a:b,month=a>12||a===b?b:a;if(year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0')===value)return true;}
+  for(const m of quote.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/g)){const a=+m[1],b=+m[2],year=m[3];if(a<=12&&b<=12&&a!==b)continue;const day=a>12||a===b?a:b,month=a>12||a===b?b:a;if(year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0')===value)return true;}
   const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];for(const m of quote.matchAll(/\b(\d{1,2})[ -]+([A-Za-z]{3,9})[ ,/-]+(\d{4})\b/g)){const month=months.indexOf(m[2].slice(0,3).toLowerCase())+1;if(month&&m[3]+'-'+String(month).padStart(2,'0')+'-'+m[1].padStart(2,'0')===value)return true;}
   return false;
  } // Ask for an ISO clarification instead of guessing ambiguous locale dates.
@@ -103,7 +103,7 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  if(!Array.isArray(args.evidence)||args.evidence.length>48)throw Error('Source evidence is incomplete. Retry with a clearer document.');
  const checked=[];
  const proof=(field,value,userOnly=false,fileOnly=false)=>{
-  if(value===undefined||value===null||value===''){missing.push(sahayAttachmentFieldLabel(field));return false;}
+  if(value===undefined||value===null||value===''){missing.push(field==='party_name'?'the exact saved '+(action==='purchase'||action==='payment'?'supplier':'customer')+' name':sahayAttachmentFieldLabel(field));return false;}
   const candidates=args.evidence.filter(e=>evidenceField(e?.field)===field&&(!userOnly||e.origin==='user')&&(!fileOnly||e.origin==='file'));
   let found,evidence;for(const candidate of candidates){const resolved=resolveEvidence(source,candidate,value);if(resolved&&!(field==='tax_inr'&&candidate.origin==='file'&&!/\b(tax|gst|cgst|sgst|igst|vat|cess)\b/i.test(resolved.quote))){found=resolved;evidence=candidate;break;}}
   if(!found){missing.push(sahayAttachmentFieldLabel(field)+' (not verified in the document or your instructions)');return false;}
@@ -121,7 +121,9 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  if(['sale','purchase'].includes(action)&&['cash','bank'].includes(args.payment_terms)&&!/\b(full|fully|paid in full|cash purchase|cash sale|bank purchase|bank sale)\b/i.test(source.ownerText)&&!(source.facts_from_source&&/\b(paid in full|fully paid|full payment (?:received|made)|paid (?:in )?cash|cash paid|cash received|cash sale|cash purchase)\b/i.test(source.sections.map(s=>s.text).join(' '))))missing.push('explicit full-settlement confirmation (or credit/partial terms)');
  const task={action};
  const relevant=['sale','purchase'].includes(action)?['party_name','payment_terms',...(['credit','partial'].includes(args.payment_terms)?['due_date']:[]),...(['cash','bank','partial'].includes(args.payment_terms)?['account_name']:[]),...(args.payment_terms==='partial'?['amount_inr']:[])]:action==='expense'?['amount_inr','account_name','category_name']:['party_name','amount_inr','account_name','document_reference'];
- for(const key of relevant)if(args[key]!==null&&args[key]!==undefined){let onlyUser=['payment_terms','account_name','category_name','document_reference'].includes(key);if(source.facts_from_source&&['payment_terms','category_name'].includes(key))onlyUser=false;if(source.facts_from_source&&key==='account_name'&&(snapshot.money_accounts||[]).filter(a=>a.kind==='cash'&&norm(a.name)===norm(args[key])).length===1&&/\b(paid (?:in )?cash|cash paid|received (?:in )?cash|cash received)\b/i.test(source.sections.map(s=>s.text).join(' ')))onlyUser=false;if(proof(key,args[key],onlyUser))task[key]=args[key];}
+ for(const key of relevant){let onlyUser=['payment_terms','account_name','category_name','document_reference'].includes(key);if(source.facts_from_source&&['payment_terms','category_name'].includes(key))onlyUser=false;if(source.facts_from_source&&key==='account_name'&&(snapshot.money_accounts||[]).filter(a=>a.kind==='cash'&&norm(a.name)===norm(args[key])).length===1&&/\b(paid (?:in )?cash|cash paid|received (?:in )?cash|cash received)\b/i.test(source.sections.map(s=>s.text).join(' ')))onlyUser=false;if(proof(key,args[key],onlyUser))task[key]=args[key];}
+ if(['sale','purchase'].includes(action)&&!['credit','cash','bank','partial'].includes(task.payment_terms))missing.push('whether the entry is unpaid on credit, fully paid in cash/bank, or partly paid');
+ if(['credit','partial'].includes(task.payment_terms)&&(!realDate(task.due_date)||task.due_date<today))missing.push('a payment due date on or after '+today+' for this entry posted today; the supplied date '+(task.due_date||'is missing')+' cannot be used');
  if(['sale','purchase'].includes(action)){
   if(!Array.isArray(args.lines)||args.lines.length<1||args.lines.length>10)missing.push('all 1–10 item lines from one document');
   task.lines=(Array.isArray(args.lines)?args.lines:[]).slice(0,10).map((l,i)=>{const out={};for(const key of ['item_name','units','price_inr',...(l?.unit_label?['unit_label']:[])])if(proof('lines.'+i+'.'+key,l?.[key]))out[key]=l[key];return out;});

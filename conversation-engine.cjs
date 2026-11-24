@@ -107,7 +107,7 @@ async function runConversation(body,{rpc,env,fetchImpl}){
     result={...result,text:answer};
    }
    result={...result,conversation_version:1,...(fileStates.size?{document_states:[...fileStates.values()]}:{})};if(result.proposal||result.task||result.cancel){result.assistant_version=2;if(body.replace_request&&(result.task||result.cancel))result.supersedes=body.replace_request;result.conversation_context=context;}result.conversation_context={...(result.conversation_context||context),reply_language:language};return rpc(requestRPC,{...base,p_action:'finish',p_claim:claim,p_result:result});};
-  if(body.mode==='unified'&&cap.can_write&&input.fileContext?.document_state?.document_count===1&&!input.newDocumentIds.length&&documentState.postingDateReply(input.question)){
+  if(body.mode==='unified'&&cap.can_write&&input.fileContext?.document_state?.document_count===1&&!input.newDocumentIds.length&&(documentState.postingDateReply(input.question)||documentState.pendingDueReply(input.question,input.fileContext))){
    return finish(await planUnified({body,input,args:{},toolName:'continue_attachment',snapshot,cap,today,deadline,recovery,rpc,env,fetchImpl}));
   }
   for(let round=0;round<4;round++){

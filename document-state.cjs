@@ -22,6 +22,14 @@ function hydrate(args,source,action,question,resolve){
  const facts=changing?[]:retained(source,action,resolve);out.evidence=Array.isArray(out.evidence)?out.evidence:[];
  if(out.document_count==null&&facts.length&&source.document_state?.document_count===1)out.document_count=1;
  for(const fact of facts){const current=get(out,fact.field);if(current==null||current==='')set(out,fact.field,fact.value);if(String(get(out,fact.field))===String(fact.value))out.evidence.push({field:fact.field,origin:fact.origin,section:fact.reference,quote:fact.quote});}
+ // Recover only explicit labelled/unambiguous source terms, never infer paid
+ // status from an invoice title, bank details, or an isolated amount.
+ if(source.facts_from_source&&!changing&&(out.payment_terms==null||out.payment_terms==='')){
+  const rows=source.sections.flatMap(s=>s.text.split(/\n/).map(text=>({s,text:text.trim()})));
+  const credit=rows.filter(r=>/^(?:(?:payment\s+)?terms\s*:?\s*)?credit\s*[-–:]?\s*unpaid[.! ]*$/i.test(r.text));
+  const conflicting=rows.some(r=>/\b(?:paid in full|fully paid|partly paid|partially paid|cash received|cash paid)\b/i.test(r.text));
+  if(credit.length===1&&!conflicting){out.payment_terms='credit';out.evidence.push({field:'payment_terms',origin:'file',section:credit[0].s.reference,quote:credit[0].text});}
+ }
  if(out.tax_inr==null||out.tax_inr===''||/^0(?:\.0{1,2})?$/.test(String(out.tax_inr))){const tax=changing?null:zeroTax(source);if(tax){out.tax_inr='0';out.evidence.push({field:'tax_inr',origin:'file',section:tax.reference,quote:tax.quote});}}
  // Deduplicate repeated resumed evidence while retaining both source and owner proofs.
  out.evidence=[...new Map(out.evidence.map(e=>[JSON.stringify(e),e])).values()].slice(-48);return out;
@@ -43,6 +51,11 @@ function postingDateReply(q){
  if(/^(?:(?:please\s+)?(?:post|book|record|use|keep)(?:\s+(?:it|this|with|the|on|as|of))?\s+)?original\s+date(?:\s+\d{4}-\d{2}-\d{2})?[.! ]*$/i.test(text))return 'original';
  return null;
 }
+function pendingDueReply(q,source){
+ if(!source?.document_state?.missing?.some(m=>/due date/i.test(m)))return null;
+ const m=String(q).trim().match(/^(?:(?:due|due date|payment due date)(?:\s+is)?\s+)?(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})[.! ]*$/i);if(!m)return null;
+ const v=m[1],parts=v.split('-');return {value:parts[0].length===4?v:[parts[2],parts[1],parts[0]].join('-'),quote:v};
+}
 function resumeQuestion(q){return !!postingDateReply(q)||/^(?:please\s+)?(?:book|prepare|continue|resume|review)(?:\s+(?:it|this|the|my|pending|sale|purchase|expense|invoice|bill|receipt|document|file|entry|draft|transaction|now|again|for|review))*[.! ]*$/i.test(q.trim());}
 function refersToPending(q){return resumeQuestion(q)||/\b(?:this|that|same|pending)\s+(?:document|invoice|file|receipt|sale|purchase|expense|entry|draft)\b/i.test(q)||/\b(?:from|using)\s+(?:the|my|uploaded|attached)\s+(?:document|invoice|file|receipt)\b/i.test(q)||/^(?:sorry|actually|correction)\b/i.test(q);}
-module.exports={parseState,hydrate,record,readState,resumeQuestion,refersToPending,postingDateReply};
+module.exports={parseState,hydrate,record,readState,resumeQuestion,refersToPending,postingDateReply,pendingDueReply};

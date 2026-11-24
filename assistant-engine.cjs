@@ -56,6 +56,8 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   const fileAction=input.attachment?(attachmentAction(input.attachment.ownerText)||(input.attachment.infer_action?'infer':input.attachment.proposed_action)):null;
   const cancelled=input.attachment&&/^(?:cancel|cancel draft|stop)$/i.test(input.question.trim());
   let result;
+  const dueReply=input.attachment&&documentState.pendingDueReply(input.question,input.attachment);
+  if(dueReply)result=prepareModelResult({action:fileAction,document_count:1,due_date:dueReply.value,evidence:[{field:'due_date',origin:'user',section:'user',quote:dueReply.quote}]},input,snapshot,today);
   if(cancelled)result={text:'The attachment draft is cancelled. Nothing has been posted.',links:[],cancel:true,task:null};
   else if(input.attachment&&/\b(?:do not|don't)\s+(?:book|record|post|save|prepare|import)\b/i.test(input.question))result={text:'The attachment draft is stopped. Nothing has been posted.',links:[],cancel:true,task:null};
   else if(input.attachment&&/\b(quotation|proforma|challan|purchase order|sale order|sales order|refund|return|reverse|reversal|loan|transfer|delete|recurring|occurrence)\b/i.test(input.question))result={text:'Nothing has been posted. File-backed drafts currently support one sale, purchase, standalone expense, customer collection or supplier payment. Use the separate reviewed workflow for documents, returns, corrections, loans or recurring expenses.',links:[],attachment_pending:true};
