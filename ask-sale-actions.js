@@ -2,12 +2,19 @@ const sahayAI={status:null,loading:null};
 function isSahaySaleIntent(question){return /\b(book|create|record|make|raise|prepare|add|sell|buy|open|navigate|pay|paid|received|collect|spend|spent|transfer|borrow|repay|schedule|adjust|convert|return|refund|cancel|reverse|correct|change|edit)\b/i.test(question);}
 async function loadSahayAIStatus(){
  if(!liveWorkspace||location.protocol==='file:')return;
- if(!sahayAI.loading)sahayAI.loading=fetch('/api/ask-sahay').then(response=>response.ok?response.json():{enabled:false}).catch(()=>({enabled:false})).then(status=>{sahayAI.status=status;if(!sahayPanel.hidden)renderSahayChat();});
+ if(!sahayAI.loading){
+  sahayAI.loading=fetch('/api/ask-sahay',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async response=>{
+   if(!response.ok)throw new Error('AI availability check failed.');
+   const status=await response.json();
+   if(typeof status.enabled!=='boolean')throw new Error('Invalid AI availability response.');
+   return status;
+  }).catch(()=>({enabled:false,unavailable:true})).then(status=>{sahayAI.status=status;if(!sahayPanel.hidden)renderSahayChat();return status;}).finally(()=>{sahayAI.loading=null;});
+ }
  return sahayAI.loading;
 }
 function sahayAIModeHTML(){
  if(!liveWorkspace)return '';
- return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled?'<span class="chat-status-dot" aria-hidden="true"></span> Bookkeeping assistant ready · Review before posting.':'Financial explanations and files are available. AI entry needs setup.')+'</p><details><summary>What I can do</summary><p>Ask in your own words, look up saved records, explain concepts and follow up within this conversation. Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections, short combined tasks and source-backed sales, purchases, expenses, collections or payments from readable attachments. Other bookkeeping actions are still being connected.</p></details></div>';
+ return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled&&sahayAI.status?.conversation?'<span class="chat-status-dot" aria-hidden="true"></span> Conversational Ask Sahay ready · Review entries before posting.':'Conversational Ask Sahay is not connected. Sending a question will recheck the connection.')+'</p><details><summary>What I can do</summary><p>Ask in your own words, look up saved records, explain concepts and follow up within this conversation. Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections, short combined tasks and source-backed sales, purchases, expenses, collections or payments from readable attachments. Other bookkeeping actions are still being connected.</p></details></div>';
 }
 function sahaySaleCard(turn,index){
  const attachment=sahayAttachmentCard(turn,index);if(attachment!==null)return attachment;

@@ -225,6 +225,15 @@ function addSahayDraft(text, separator = "\n") {
 
 async function requestSahayAnswer({ question, files, signal }) {
   const entity=typeof liveWorkspace!=='undefined'?liveWorkspace:null;
+  // Await a fresh check so panel loading cannot race a send or cache failure forever.
+  if(question&&entity&&location.protocol!=='file:'){
+    const status=await loadSahayAIStatus();
+    if(signal?.aborted)throw new Error('Question cancelled. Your draft is ready to retry.');
+    if(liveWorkspace?.id!==entity.id)throw new Error('Business changed while checking AI availability.');
+    if(!status?.enabled||!status?.conversation)throw new Error(status?.unavailable
+      ? 'Could not connect to conversational Ask Sahay. Your question is kept for retry. Open https://sahayfinance.vercel.app and try again.'
+      : 'Conversational Ask Sahay is not enabled on this deployment. Open https://sahayfinance.vercel.app, refresh and try again. No balance summary was substituted for your question.');
+  }
   const businessDocumentCommand=isSahaySaleIntent(question)&&/\b(invoice|bill|quotation|estimate|proforma|order|challan)\b/i.test(question)&&!/\b(file|attachment|pdf|spreadsheet|word|sheet|excel)\b/i.test(question);
   const retainedEntry=sahayChat.documents.length>0&&wantsSahayAttachmentEntry(question)&&/\b(it|this|that|attached|file|document)\b/i.test(question);
   const fileQuestion=files.length>0 || ((!sahayChat.attachmentContext||!sahayAI.status?.conversation)&&(retainedEntry||(!businessDocumentCommand&&sahayChat.documents.length>0&&/file|document|attachment|pdf|spreadsheet|word|sheet|excel/i.test(question))));

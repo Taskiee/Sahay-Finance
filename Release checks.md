@@ -285,3 +285,6 @@ Verified: unit/API scripted-tool tests for the reported business-health phrase, 
 Live provider/sample-business acceptance is not yet complete: no valid local Vercel CLI session or authenticated Sahay browser was available. No hosted financial entries were posted for development. The final demonstration should be run after Query 28 with the existing live Groq configuration, respecting the app/provider free limits. GST filing/verified classification remains deferred until the final development review.
 
 Conversational release validation: 143 unit/API tests passed, plus the conversation and attachment browser checks and the clean PostgreSQL migration/regression checks described above.
+
+
+Conversational routing recovery: status checks are awaited before hosted questions, bypass the browser cache, retry after failure and time out after ten seconds. Unavailable/disabled/legacy deployments show a retryable error rather than silently substituting keyword balances. Exact reported cashflow and balance-sheet wording, failure recovery and draft preservation pass in browser tests with scripted provider replies; attachment browser and 25 API checks also pass. Live authenticated Groq acceptance remains pending. Frontend shell/composer assets use no-store headers.
