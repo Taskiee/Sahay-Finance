@@ -36,7 +36,7 @@ async function planUnified({body,input,args,toolName,snapshot,cap,today,deadline
  if(!attachment&&input.fileContext&&(result.task||result.proposal)&&!result.cancel)result.leave_file_draft=true;
  if(attachment){
   result.trade_state=null;
-  if(result.attachment_pending&&!result.cancel&&!result.invoice_id)result.attachment_selection={sha256:attachment.sha256,...(!result.direction_pending&&actions.includes(result.task?.action||attachment.proposed_action)?{proposed_action:result.task?.action||attachment.proposed_action}:{})};
+  if(result.attachment_pending&&!result.cancel&&!result.invoice_id)result.attachment_selection={sha256:attachment.sha256,...(!result.direction_pending&&actions.includes(result.document_state?.action||result.task?.action||attachment.proposed_action)?{proposed_action:result.document_state?.action||result.task?.action||attachment.proposed_action}:{})};
  }
  return result;
 }

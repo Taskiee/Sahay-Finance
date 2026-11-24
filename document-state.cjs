@@ -1,6 +1,6 @@
 const {createHash}=require('node:crypto');
 const common=['document_date','document_number','document_total_inr','currency','tax_inr'];
-const fields=new Set([...common,'party_name','due_date','payment_terms','amount_inr','account_name','category_name','document_reference',...Array.from({length:10},(_,i)=>['item_name','units','price_inr'].map(k=>`lines.${i}.${k}`)).flat()]);
+const fields=new Set([...common,'party_name','due_date','payment_terms','amount_inr','account_name','category_name','document_reference',...Array.from({length:10},(_,i)=>['item_name','units','price_inr','unit_label'].map(k=>`lines.${i}.${k}`)).flat()]);
 const textHash=source=>createHash('sha256').update(JSON.stringify(source.sections.map((s,i)=>({id:'s'+(i+1),reference:s.reference,text:s.text})))).digest('hex');
 function parseState(state){if(state===undefined||state===null)return null;if(typeof state!=='object'||Array.isArray(state)||Buffer.byteLength(JSON.stringify(state))>12000)throw Error('Document draft state is invalid or too large. Use one smaller complete document.');return state;}
 function get(args,field){const m=/^lines\.(\d+)\.(\w+)$/.exec(field);return m?args.lines?.[+m[1]]?.[m[2]]:args[field];}
@@ -34,7 +34,7 @@ function record(source,action,args,checked,missing=[]){
 function readState(source,resolve){
  const facts=retained(source,source.document_state?.action,resolve);const tax=zeroTax(source);
  if(tax&&!facts.some(f=>f.field==='tax_inr'))facts.push(tax);
- return {version:1,entity:source.entity||null,sha256:source.sha256,text_hash:textHash(source),action:source.document_state?.action||null,document_count:facts.length&&source.document_state?.text_hash===textHash(source)?source.document_state?.document_count||null:null,facts,missing:source.document_state?.missing||[]};
+ return {version:1,entity:source.entity||null,sha256:source.sha256,text_hash:textHash(source),pending_master:facts.length?source.document_state?.pending_master||null:null,action:source.document_state?.action||null,document_count:facts.length&&source.document_state?.text_hash===textHash(source)?source.document_state?.document_count||null:null,facts,missing:source.document_state?.missing||[]};
 }
 function resumeQuestion(q){return /^(?:please\s+)?(?:book|prepare|continue|resume|review)(?:\s+(?:it|this|the|my|pending|sale|purchase|expense|invoice|bill|receipt|document|file|entry|draft|transaction|now|again|for|review))*[.! ]*$/i.test(q.trim());}
 function refersToPending(q){return resumeQuestion(q)||/\b(?:this|that|same|pending)\s+(?:document|invoice|file|receipt|sale|purchase|expense|entry|draft)\b/i.test(q)||/\b(?:from|using)\s+(?:the|my|uploaded|attached)\s+(?:document|invoice|file|receipt)\b/i.test(q)||/^(?:sorry|actually|correction)\b/i.test(q);}

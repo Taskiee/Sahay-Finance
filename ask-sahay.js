@@ -275,7 +275,7 @@ function addSahayDraft(text, separator = "\n") {
 }
 
 function markReplacedSahaySources(){
- for(const turn of sahayChat.turns){const source=turn.answer.draft?.review.source;if(source&&!turn.invoice_id&&!turn.answer.invoice_id&&!sahayChat.documents.some(d=>d.sha256===source.sha256)){turn.sourceReplaced=true;turn.attachmentChecked=false;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;}}}
+ for(const turn of sahayChat.turns){const source=turn.answer.draft?.review.source||(turn.answer.source_continuation?{sha256:turn.answer.source_continuation.sha256}:null);if(source&&!turn.invoice_id&&!turn.answer.invoice_id&&!sahayChat.documents.some(d=>d.sha256===source.sha256)){turn.sourceReplaced=true;turn.attachmentChecked=false;if(sahayChat.activeDraft===turn.answer.draft.request_id){sahayChat.activeDraft=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;}}}
 }
 function mergeSahayDocuments(existing,incoming){
  let docs=[...existing];

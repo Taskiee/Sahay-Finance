@@ -4,6 +4,7 @@ function sahayDailyCard(turn,index){
  if(!labels[k])return null;
  const label=labels[k],saved=turn.invoice_id||turn.answer.invoice_id,result=turn.result||turn.answer.result;
  if(saved)return '<div class="chat-sale-card chat-sale-saved"><strong>✓ '+label+' saved</strong><p>'+buttonLink(result?.route||'home',result?.label||'Open saved record')+'</p></div>';
+ if(turn.sourceReplaced)return '<div class="chat-sale-card"><p>This source was removed or replaced. Prepare a fresh master review from the current document.</p></div>';
  if(turn.cancelled)return '<div class="chat-sale-card"><p>This draft was cancelled or replaced. Nothing was saved from it.</p></div>';
  const line=(name,value)=>'<p>'+escape(name)+' · '+escape(value)+'</p>',money=(name,value)=>line(name,booksMoney(value));
  let html='';

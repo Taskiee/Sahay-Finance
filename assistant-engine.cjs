@@ -1,3 +1,4 @@
+const {sourcePrerequisite,consent,unitReply}=require('./review-prerequisites.cjs');
 const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
 const {languageInstruction}=require('./conversation-policy.cjs');
 const documentState=require('./document-state.cjs');
@@ -61,7 +62,13 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   else if(input.attachment&&!fileAction)result={text:'Nothing has been posted. Is this a sale, purchase, expense, customer collection or supplier payment? Please state one action for this document.',links:[],attachment_pending:true};
   else {
   const tool=input.attachment?attachmentTool(assistantTool):plannerTool(input);
-  if(!args&&input.attachment?.document_state?.document_count===1&&documentState.resumeQuestion(input.question)){const cached=prepareModelResult({action:fileAction,document_count:1,evidence:[]},input,snapshot,today);if(cached.proposal)result=cached;}
+  if(input.attachment?.document_state?.pending_master&&(consent(input.question)||input.attachment.document_state.pending_master.awaiting_unit)){
+   const pending=input.attachment.document_state.pending_master,label=pending.awaiting_unit?unitReply(input.question):null;
+   const cachedArgs={action:fileAction,document_count:1,evidence:[]};
+   if(label){cachedArgs.lines=[];while(cachedArgs.lines.length<=(pending.line||0))cachedArgs.lines.push({});cachedArgs.lines[pending.line||0].unit_label=label;cachedArgs.evidence.push({field:'lines.'+(pending.line||0)+'.unit_label',origin:'user',section:'user',quote:label});}
+   result=sourcePrerequisite(prepareModelResult(cachedArgs,input,snapshot,today),input.attachment,snapshot,today,input.question);
+  }
+  if(!result&&!args&&input.attachment?.document_state?.document_count===1&&documentState.resumeQuestion(input.question)){const cached=prepareModelResult({action:fileAction,document_count:1,evidence:[]},input,snapshot,today);if(cached.proposal)result=cached;}
   if(!args&&!result){
   const plannerMessages=input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today);if(input.attachment)plannerMessages[0].content+=' '+languageInstruction(input.replyLanguage);
   const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:plannerMessages,tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
@@ -84,6 +91,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   }
   if(['create_party','create_item'].includes(result.task?.action)&&parent)result.continuation_task=parent;
   }
+  if(input.attachment&&!result.source_continuation)result=sourcePrerequisite(result,input.attachment,snapshot,today,input.question);
   if(result.proposal&&['workflow','reverse_entry','issued_due_date'].includes(result.proposal.kind)&&Number(cap.version||0)<6)throw new Error('Apply Query 26 to enable Phase 4 corrections and combined tasks.');
   if(result.proposal&&['trade_document','convert_document','return_document'].includes(result.proposal.kind)&&Number(cap.version||0)<5)throw new Error('Apply Query 25 to enable Phase 2 documents, conversions and returns.');
   if(result.proposal&&['partial_sale','partial_purchase','create_party','create_item','stock_opening','stock_loss','transfer','loan_fund','loan_schedule','loan_repay'].includes(result.proposal.kind)&&Number(cap.version||0)<4)throw new Error('Apply Query 24 to enable Phase 1 daily bookkeeping actions.');
