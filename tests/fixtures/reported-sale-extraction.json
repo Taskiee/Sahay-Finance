@@ -1,0 +1,215 @@
+{
+  "sections": [
+    {
+      "reference": "Page 1",
+      "text": "SAHAY FINANCE / TEST DOCUMENT"
+    },
+    {
+      "reference": "Page 1",
+      "text": "SALE INVOICE"
+    },
+    {
+      "reference": "Page 1",
+      "text": "TEST-SAL-2511-B72"
+    },
+    {
+      "reference": "Page 1",
+      "text": "FICTIONAL SAMPLE - NOT A VALID COMMERCIAL DOCUMENT"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Sale from Sahay Sample Retail Shop to Hira Stores"
+    },
+    {
+      "reference": "Page 1",
+      "text": "ISSUED BY / SELLER"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Sahay Sample Retail Shop"
+    },
+    {
+      "reference": "Page 1",
+      "text": "18 Market Lane, Pune, Maharashtra 411001"
+    },
+    {
+      "reference": "Page 1",
+      "text": "BILL TO / CUSTOMER"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Hira Stores"
+    },
+    {
+      "reference": "Page 1",
+      "text": "42 Station Road, Pune, Maharashtra 411004"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Document date"
+    },
+    {
+      "reference": "Page 1",
+      "text": "2026-11-25"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Currency: INR"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Due date: 2026-11-30"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Description   Qty / unit   Rate (INR)   Amount (INR)"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Cooking Oil 1 L   2 bottle   90.00   180.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Subtotal   180.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Tax (0% - test data)   0.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Discount   0.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "TOTAL INR   180.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Amount paid (INR)   0.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Outstanding (INR)   180.00"
+    },
+    {
+      "reference": "Page 1",
+      "text": "PAYMENT TERMS"
+    },
+    {
+      "reference": "Page 1",
+      "text": "Credit - unpaid"
+    },
+    {
+      "reference": "Page 1",
+      "text": "No cash or bank payment has been received or made."
+    },
+    {
+      "reference": "Page 1",
+      "text": "Tax is zero only for this fictional application test; this is not a GST tax invoice."
+    },
+    {
+      "reference": "Page 1",
+      "text": "All names, addresses and transaction details are fictional testing fixtures."
+    },
+    {
+      "reference": "Page 1",
+      "text": "One document / one transaction | Page 1 of 1"
+    }
+  ],
+  "args": {
+    "evidence": [
+      {
+        "field": "party_name",
+        "quote": "Hira Stores",
+        "origin": "file",
+        "section": "s10"
+      },
+      {
+        "field": "document_number",
+        "quote": "TEST-SAL-2511-B72",
+        "origin": "file",
+        "section": "s3"
+      },
+      {
+        "field": "document_date",
+        "quote": "2026-11-25",
+        "origin": "file",
+        "section": "s13"
+      },
+      {
+        "field": "currency",
+        "quote": "INR",
+        "origin": "file",
+        "section": "s14"
+      },
+      {
+        "field": "due_date",
+        "quote": "2026-11-30",
+        "origin": "file",
+        "section": "s15"
+      },
+      {
+        "field": "payment_terms",
+        "quote": "Credit - unpaid",
+        "origin": "file",
+        "section": "s24"
+      },
+      {
+        "field": "document_total_inr",
+        "quote": "180.00",
+        "origin": "file",
+        "section": "s21"
+      },
+      {
+        "field": "tax_inr",
+        "quote": "0.00",
+        "origin": "file",
+        "section": "s19"
+      },
+      {
+        "field": "lines.0.item_name",
+        "quote": "Cooking Oil 1 L",
+        "origin": "file",
+        "section": "s16"
+      },
+      {
+        "field": "lines.0.units",
+        "quote": "2 bottle",
+        "origin": "file",
+        "section": "s16"
+      },
+      {
+        "field": "lines.0.price_inr",
+        "quote": "90.00",
+        "origin": "file",
+        "section": "s16"
+      },
+      {
+        "field": "lines.0.unit_label",
+        "quote": "bottle",
+        "origin": "file",
+        "section": "s16"
+      }
+    ],
+    "action": "sale",
+    "tax_inr": "0.00",
+    "currency": "INR",
+    "due_date": "2026-11-30",
+    "party_name": "Hira Stores",
+    "document_date": "2026-11-25",
+    "lines": [
+      {
+        "units": 2,
+        "item_name": "Cooking Oil 1 L",
+        "price_inr": "90.00",
+        "unit_label": "bottle"
+      }
+    ],
+    "payment_terms": "Credit - unpaid",
+    "document_count": 1,
+    "document_number": "TEST-SAL-2511-B72",
+    "document_total_inr": "180.00",
+    "direction_uncertain": false
+  }
+}

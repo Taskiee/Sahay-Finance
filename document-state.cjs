@@ -19,6 +19,12 @@ function zeroTax(source){
 }
 function hydrate(args,source,action,question,resolve){
  const out=structuredClone(args),changing=/\b(change|correct|update|replace|make|instead|actually)\b/i.test(question)&&/\b(tax|price|quantity|amount|total|date|due|account|category|customer|supplier|party|payment)\b/i.test(question);
+ const term=String(out.payment_terms||'').normalize('NFKC').trim().toLowerCase();
+ if(['credit','cash','bank','partial'].includes(term))out.payment_terms=term;
+ else if(/^(?:credit\s*[-–:]?\s*unpaid|unpaid|on credit|credit sale|credit purchase)$/.test(term))out.payment_terms='credit';
+ else if(/^(?:partly paid|partially paid|partial payment)$/.test(term))out.payment_terms='partial';
+ else if(/^(?:paid in full\s*[-–:]?\s*cash|fully paid in cash|cash paid in full)$/.test(term))out.payment_terms='cash';
+ else if(/^(?:paid in full\s*[-–:]?\s*bank|fully paid through bank)$/.test(term))out.payment_terms='bank';
  const facts=changing?[]:retained(source,action,resolve);out.evidence=Array.isArray(out.evidence)?out.evidence:[];
  if(out.document_count==null&&facts.length&&source.document_state?.document_count===1)out.document_count=1;
  for(const fact of facts){const current=get(out,fact.field);if(current==null||current==='')set(out,fact.field,fact.value);if(String(get(out,fact.field))===String(fact.value))out.evidence.push({field:fact.field,origin:fact.origin,section:fact.reference,quote:fact.quote});}

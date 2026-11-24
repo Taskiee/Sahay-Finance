@@ -30,7 +30,7 @@ function attachmentAction(text){
 function attachmentTool(base){
  const keys=['action','party_name','lines','due_date','payment_terms','amount_inr','account_name','category_name','document_reference','note'];
  const fieldNames=['party_name','due_date','payment_terms','amount_inr','account_name','category_name','document_reference','document_number','document_date','document_total_inr','currency','tax_inr',...Array.from({length:10},(_,i)=>['item_name','units','price_inr','unit_label'].map(k=>'lines.'+i+'.'+k)).flat()];
- return {type:'function',function:{name:'prepare_attachment_entry',description:'Extract one source-supported bookkeeping draft for review. Never post. Return null for missing fields; cite each supplied value.',parameters:{type:'object',properties:{...Object.fromEntries(Object.entries(base.function.parameters.properties).filter(([k])=>keys.includes(k))),action:{type:'string',enum:allowed},direction_uncertain:{type:'boolean'},document_count:{type:'integer'},document_number:{type:['string','null']},document_date:{type:['string','null']},document_total_inr:{type:['string','null']},currency:{type:['string','null']},tax_inr:{type:['string','null']},evidence:{type:'array',maxItems:48,items:{type:'object',properties:{field:{type:'string',enum:fieldNames},origin:{type:'string',enum:['file','user']},section:{type:'string'},quote:{type:'string',maxLength:240}},required:['field','origin','section','quote'],additionalProperties:false}}},required:['action','document_count','evidence','document_date','document_total_inr','currency','tax_inr'],additionalProperties:false}}};
+ return {type:'function',function:{name:'prepare_attachment_entry',description:'Extract one source-supported bookkeeping draft for review. Never post. Return null for missing fields; cite each supplied value.',parameters:{type:'object',properties:{...Object.fromEntries(Object.entries(base.function.parameters.properties).filter(([k])=>keys.includes(k))),action:{type:'string',enum:allowed},payment_terms:{type:['string','null'],enum:['credit','cash','bank','partial',null]},direction_uncertain:{type:'boolean'},document_count:{type:'integer'},document_number:{type:['string','null']},document_date:{type:['string','null']},document_total_inr:{type:['string','null']},currency:{type:['string','null']},tax_inr:{type:['string','null']},evidence:{type:'array',maxItems:48,items:{type:'object',properties:{field:{type:'string',enum:fieldNames},origin:{type:'string',enum:['file','user']},section:{type:'string'},quote:{type:'string',maxLength:240}},required:['field','origin','section','quote'],additionalProperties:false}}},required:['action','document_count','evidence','document_date','document_total_inr','currency','tax_inr'],additionalProperties:false}}};
 }
 function attachmentMessages(input,snapshot,today,action){
  const source=input.attachment,terms=norm(source.ownerText+' '+source.sections.map(s=>s.text).join(' ')).split(/[^\p{L}\p{N}]+/u);
@@ -57,6 +57,7 @@ function valueInQuote(value,quote){
   const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];for(const m of quote.matchAll(/\b(\d{1,2})[ -]+([A-Za-z]{3,9})[ ,/-]+(\d{4})\b/g)){const month=months.indexOf(m[2].slice(0,3).toLowerCase())+1;if(month&&m[3]+'-'+String(month).padStart(2,'0')+'-'+m[1].padStart(2,'0')===value)return true;}
   return false;
  } // Ask for an ISO clarification instead of guessing ambiguous locale dates.
+ if(value==='credit'&&/\bnot\s+(?:unpaid|on credit|a credit sale)\b/i.test(quote))return false;
  if(value==='credit'&&/\b(unpaid|outstanding|balance due|on credit)\b/i.test(quote))return true;
  if(value==='partial'&&/\b(partial|partly|balance remaining)\b/i.test(quote))return true;
  if(value==='INR')return /\b(INR|Rs\.?|rupees)\b|₹/i.test(quote);
@@ -82,11 +83,18 @@ function resolveEvidence(source,e,value){
  if(e.origin==='user'){const quote=sourceExcerpt(source.ownerText,e.quote);return quote&&valueInQuote(value,quote)?{reference:'Owner instruction',quote}:null;}
  if(e.origin!=='file')return null;
  let sections=source.sections.filter(s=>s.id===e.section||norm(s.reference)===norm(e.section));
- // A unique quotation can resolve a human page label; a valid but wrong section
- // must never be silently rebound to another page.
+ // Section IDs are model hints. Recover only within the cited page, requiring
+ // unique source text and field/row context; never search another page on a miss.
  if(!sections.length)sections=source.sections;
- const matches=sections.map(s=>{const quote=sourceExcerpt(s.text,e.quote);return quote&&valueInQuote(value,quote)?{reference:s.reference,quote}:null;}).filter(Boolean);
+ const rowText=s=>e.row?s.text.split(/\n/).find(text=>sourceExcerpt(text,e.row.item_name)&&valueInQuote(e.row.units,text)&&valueInQuote(e.row.price_inr,text)):null;
+ const rowOK=s=>!e.row||!!rowText(s);
+ const matches=sections.map(s=>{const quote=sourceExcerpt(s.text,e.quote);return quote&&valueInQuote(value,quote)&&rowOK(s)?{reference:s.reference,quote:e.row&&rowText(s).length<=240?rowText(s):quote,section_id:s.id}:null;}).filter(Boolean);
  if(matches.length===1)return matches[0];
+ if(!matches.length&&sections.length===1&&sections[0].id===e.section){
+  const page=sections[0].reference,field=evidenceField(e.field),line=/^lines\./.test(field);
+  const meaningful=line?!!e.row:field==='payment_terms'?/[A-Za-z]{3}/.test(e.quote):field==='due_date';
+  if(meaningful){const recovered=source.sections.filter(s=>s.reference===page).map(s=>{const quote=sourceExcerpt(s.text,e.quote);if(!quote||!valueInQuote(value,quote)||!rowOK(s)||field==='due_date'&&!/\bdue\b/i.test(s.text))return null;return {reference:s.reference,quote:line&&rowText(s)?.length<=240?rowText(s):field==='due_date'&&s.text.length<=240?s.text:quote,section_id:s.id};}).filter(Boolean);if(recovered.length===1)return {...recovered[0],relocated:true};}
+ }
  // A page can contain many paragraphs; identical evidence repeated on that
  // explicitly named page is still the same cited fact, not another document.
  const explicit=source.sections.some(s=>norm(s.reference)===norm(e.section));
@@ -106,9 +114,11 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  const proof=(field,value,userOnly=false,fileOnly=false)=>{
   if(value===undefined||value===null||value===''){decisions.push({field,status:'missing',reason:'No value after source/retained-fact recovery.'});missing.push(field==='party_name'?'the exact saved '+(action==='purchase'||action==='payment'?'supplier':'customer')+' name':sahayAttachmentFieldLabel(field));return false;}
   const candidates=args.evidence.filter(e=>evidenceField(e?.field)===field&&(!userOnly||e.origin==='user')&&(!fileOnly||e.origin==='file'));
-  let found,evidence;for(const candidate of candidates){const resolved=resolveEvidence(source,candidate,value);if(resolved&&!(field==='tax_inr'&&candidate.origin==='file'&&!/\b(tax|gst|cgst|sgst|igst|vat|cess)\b/i.test(resolved.quote))){found=resolved;evidence=candidate;break;}}
+  const lineMatch=/^lines\.(\d+)\./.exec(field);let row=lineMatch?args.lines?.[+lineMatch[1]]:null;
+  if(row){row={...row};for(const key of ['item_name','units','price_inr']){const retained=source.document_state?.facts?.find(f=>f.field==='lines.'+lineMatch[1]+'.'+key&&f.origin==='file');if(retained&&resolveEvidence(source,{...retained,section:retained.reference},retained.value))row[key]=retained.value;}}
+  let found,evidence;for(const candidate of candidates){const resolved=resolveEvidence(source,{...candidate,...(candidate.origin==='file'&&row?.item_name&&row?.units&&row?.price_inr?{row}:{})},value);if(resolved&&!(field==='tax_inr'&&candidate.origin==='file'&&!/\b(tax|gst|cgst|sgst|igst|vat|cess)\b/i.test(resolved.quote))){found=resolved;evidence=candidate;break;}}
   if(!found){decisions.push({field,status:'rejected',value,reason:candidates.length?'The quoted excerpt could not be resolved to the source or did not verify this value.':'No evidence citation with the required source/owner authority.'});missing.push(sahayAttachmentFieldLabel(field)+' (not verified in the document or your instructions)');return false;}
-  decisions.push({field,status:'accepted',value,reason:'Verified against '+found.reference+'.'});
+  decisions.push({field,status:'accepted',value,reason:'Verified against '+found.reference+(found.section_id?' ('+found.section_id+')':'')+'.'+(found.relocated?' Quotation resolved within the cited page; model section ID was incorrect.':'')});
   checked.push({field,origin:evidence.origin,reference:found.reference,quote:found.quote});return true;
  };
  proof('document_total_inr',args.document_total_inr,false,true);proof('currency',args.currency);proof('document_date',args.document_date);proof('tax_inr',args.tax_inr);
@@ -122,9 +132,15 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  if(args.document_date!==today&&dateChoice!=='today')missing.push('explicit “post today” confirmation: original date '+(args.document_date||'unknown')+' differs from today '+today);
  if(['sale','purchase'].includes(action)&&['cash','bank'].includes(args.payment_terms)&&!/\b(full|fully|paid in full|cash purchase|cash sale|bank purchase|bank sale)\b/i.test(source.ownerText)&&!(source.facts_from_source&&/\b(paid in full|fully paid|full payment (?:received|made)|paid (?:in )?cash|cash paid|cash received|cash sale|cash purchase)\b/i.test(source.sections.map(s=>s.text).join(' '))))missing.push('explicit full-settlement confirmation (or credit/partial terms)');
  const task={action};
- const relevant=['sale','purchase'].includes(action)?['party_name','payment_terms',...(['credit','partial'].includes(args.payment_terms)?['due_date']:[]),...(['cash','bank','partial'].includes(args.payment_terms)?['account_name']:[]),...(args.payment_terms==='partial'?['amount_inr']:[])]:action==='expense'?['amount_inr','account_name','category_name']:['party_name','amount_inr','account_name','document_reference'];
+ const relevant=['sale','purchase'].includes(action)?['party_name','payment_terms',...(['credit','partial'].includes(args.payment_terms)||args.due_date?['due_date']:[]),...(['cash','bank','partial'].includes(args.payment_terms)?['account_name']:[]),...(args.payment_terms==='partial'?['amount_inr']:[])]:action==='expense'?['amount_inr','account_name','category_name']:['party_name','amount_inr','account_name','document_reference'];
  for(const key of relevant){let onlyUser=['payment_terms','account_name','category_name','document_reference'].includes(key);if(source.facts_from_source&&['payment_terms','category_name'].includes(key))onlyUser=false;if(source.facts_from_source&&key==='account_name'&&(snapshot.money_accounts||[]).filter(a=>a.kind==='cash'&&norm(a.name)===norm(args[key])).length===1&&/\b(paid (?:in )?cash|cash paid|received (?:in )?cash|cash received)\b/i.test(source.sections.map(s=>s.text).join(' ')))onlyUser=false;if(proof(key,args[key],onlyUser))task[key]=args[key];}
  if(['sale','purchase'].includes(action)&&!['credit','cash','bank','partial'].includes(task.payment_terms))missing.push('whether the entry is unpaid on credit, fully paid in cash/bank, or partly paid');
+ if(source.facts_from_source&&checked.some(e=>e.field==='payment_terms'&&e.origin==='file')){
+  const rows=source.sections.flatMap(s=>s.text.split(/\n/)).map(t=>t.trim());
+  const unpaid=rows.some(t=>/^(?:(?:payment\s+)?terms\s*:?\s*)?credit\s*[-–:]?\s*unpaid[.! ]*$/i.test(t));
+  const paid=rows.some(t=>/^(?:(?:payment\s+)?terms\s*:?\s*)?(?:paid in full|fully paid)(?:\s*[-–:]?\s*(?:in\s+)?(?:cash|bank))?[.! ]*$/i.test(t));
+  if(unpaid&&paid)missing.push('conflicting payment statements in the document (unpaid and fully paid); confirm the actual settlement');
+ }
  if(['credit','partial'].includes(task.payment_terms)&&(!realDate(task.due_date)||task.due_date<today))missing.push('a payment due date on or after '+today+' for this entry posted today; the supplied date '+(task.due_date||'is missing')+' cannot be used');
  if(['sale','purchase'].includes(action)){
   if(!Array.isArray(args.lines)||args.lines.length<1||args.lines.length>10)missing.push('all 1–10 item lines from one document');
