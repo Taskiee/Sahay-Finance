@@ -2,7 +2,7 @@ const {runAssistant}=require('./assistant-engine.cjs');
 const {attachmentAction}=require('./assistant-attachments.cjs');
 const actions=['sale','purchase','expense','receipt','payment'];
 function readQuestion(q){return /^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:explain|read|compare|find|list|summari[sz]e|what|why|how|which|show|tell me)\b/i.test(q.trim())&&!/\b(book|record|post|create|prepare|enter|save|reverse|correct|refund)\b/i.test(q);}
-async function planUnified({body,input,args,toolName,snapshot,cap,today,deadline,rpc,env,fetchImpl}){
+async function planUnified({body,input,args,toolName,snapshot,cap,today,deadline,recovery,rpc,env,fetchImpl}){
  if(!cap.can_write)throw Error('This account can ask questions, but cannot prepare bookkeeping entries.');
  if(readQuestion(input.question))throw Error('This is an information question, not permission to prepare a transaction. No entry was prepared.');
  if(toolName==='continue_attachment'&&!input.fileContext)throw Error('No pending source-backed draft is available. Attach or select the correct document.');
@@ -30,7 +30,7 @@ async function planUnified({body,input,args,toolName,snapshot,cap,today,deadline
   if(['sahay_attachment_status','sahay_conversation_draft'].includes(name))return rpc(name,params);
   throw Error('The planner attempted an unsupported operation.');
  };
- const result=await runAssistant(plannerBody,{rpc:scopedRPC,env,fetchImpl,preloaded:{deadline}});
+ const result=await runAssistant(plannerBody,{rpc:scopedRPC,env,fetchImpl,preloaded:{deadline,recovery}});
  if(attachment){
   result.trade_state=null;
   if(result.attachment_pending&&!result.cancel&&!result.invoice_id)result.attachment_selection={sha256:attachment.sha256,...(!result.direction_pending&&actions.includes(result.task?.action||attachment.proposed_action)?{proposed_action:result.task?.action||attachment.proposed_action}:{})};

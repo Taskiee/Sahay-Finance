@@ -1,5 +1,5 @@
 const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
-const {providerError}=require('./provider-error.cjs');
+const {providerError,groqFetch}=require('./provider-error.cjs');
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
 const {parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment}=require('./assistant-attachments.cjs');
 const {assistantTool,plannerTool,assistantMessages,normalizeTask,interpretAssistant,mergeTask}=require('./assistant-core.cjs');
@@ -10,6 +10,7 @@ function prepareModelResult(args,input,snapshot,today){
   return input.attachment?prepareAttachment(args,input,snapshot,today,interpretAssistant):interpretAssistant(args,snapshot,today,input.task,input.question);
 }
 async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
+ const recovery=preloaded?.recovery||{remaining:1};
  const deadline=Math.min(preloaded?.deadline||Infinity,Date.now()+45000);
  if(body.replace_request&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.replace_request))throw new Error('Invalid previous draft reference.');
  const parsed=parseInput({...body,intent:undefined}),input={...parsed,task:normalizeTask(body.task),resumeTask:normalizeTask(body.resume_task),tradeState:body.trade_protocol===1?stateFrom(body.trade_state):null,origin:typeof body.bookkeeping_origin==='string'?body.bookkeeping_origin.slice(0,1000):null},cap=await rpc('sahay_assistant_capabilities',{p_entity:parsed.entity});
@@ -33,7 +34,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   const snapshot=await rpc('sahay_finance_snapshot',{p_entity:parsed.entity});
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   if(body.trade_protocol===1&&!input.attachment&&routeTrade(input.question,body.trade_state)){
-   const result=await runTrade({input,state:input.tradeState,snapshot,today,cap,fetchImpl,env,deadline});
+   const result=await runTrade({input,state:input.tradeState,snapshot,today,cap,fetchImpl,env,deadline,recovery});
    if(body.replace_request&&(result.task||result.cancel||result.proposal))result.supersedes=body.replace_request;
    return await rpc('sahay_ai_request',{...base,p_action:'finish',p_claim:claim,p_result:result});
   }
@@ -59,7 +60,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   else {
   const tool=input.attachment?attachmentTool(assistantTool):plannerTool(input);
   if(!args){
-  const response=await fetchImpl('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today),tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))});
+  const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today),tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
   if(!response.ok)throw await providerError(response,'bookkeeping planner');
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
@@ -67,7 +68,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   }
   if(args.action==='clarify'&&args.intended_action==='create_party'&&pendingMaster&&name&&kind)args={...args,action:'create_party',name,party_kind:kind};
   if(args.action==='create_party'){args.name=args.name||args.party_name||name;args.party_kind=args.party_kind||kind;}
-  if(body.trade_protocol===1&&!input.attachment&&['sale','purchase'].includes(args.action==='clarify'?args.intended_action:args.action))result=await runTrade({input,state:body.trade_state,snapshot,today,cap,fetchImpl,env,deadline});
+  if(body.trade_protocol===1&&!input.attachment&&['sale','purchase'].includes(args.action==='clarify'?args.intended_action:args.action))result=await runTrade({input,state:body.trade_state,snapshot,today,cap,fetchImpl,env,deadline,recovery});
   else result=prepareModelResult(args,input,snapshot,today);
   if(!result.trade_state&&args.action==='clarify'&&['sale','purchase'].includes(result.task?.action)&&result.task.party_name&&/\b(existing|already saved|already.*customer|party list)\b/i.test(args.question)&&! /\b(total|unit|date|price|amount|cash|credit)\b/i.test(args.question)){
    const role=result.task.action==='sale'?'customer':'supplier',matches=(snapshot.parties||[]).filter(p=>p.kind===role&&p.name.trim().toLowerCase()===result.task.party_name.trim().toLowerCase());

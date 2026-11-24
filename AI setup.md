@@ -1,3 +1,11 @@
+# Document validation and tool recovery update
+
+Ask Sahay now resolves human page labels and harmless whitespace differences to actual source excerpts. Quotes still need matching values and cannot be moved from a valid wrong section or invented. Multiple extracted paragraphs from an explicitly named page can support the same repeated fact; ambiguous cross-page references remain blocked. Only fields relevant to the selected transaction are validated. Missing evidence asks for one confirmation at a time while retaining the document/context.
+
+PDF summaries group extracted paragraphs by page rather than returning only the first four heading paragraphs. Page excerpts have a shared text budget, truncation indicators and search/offset access; a large document is not claimed to be fully read. On Groq HTTP 400 tool_use_failed, one generation-only retry is shared across conversation/planner/transaction extraction within the existing deadline and app reservation. Other authentication/rate/quota failures are not retried, and this mechanism never confirms/posts a transaction. Repeated HTTP 400 failures on explicit document-reading questions can show labelled extracted excerpts without claiming an AI explanation or verified entry. Pending bookkeeping context remains intact.
+
+Logs retain a safe failure category, recognised attempted tool (when available), generation size and fingerprint, not raw generated arguments, document text, provider messages or credentials. No new Supabase migration or environment variable is required. Each recovery can add one Groq call; Groq limits still apply. Automated checks use scripted provider responses, not live Groq acceptance.
+
 # Current workflow: one Ask Sahay window
 
 The separate AI Bookkeeping controls have been removed. Use Ask Sahay for business/general questions, document explanations and supported bookkeeping requests. Financial questions retrieve business tools; owner-requested entries delegate to the existing planner and require separate review/Confirm. General interruptions retain pending transaction state. No new SQL is needed: Query 29 and all earlier migrations remain prerequisites.
