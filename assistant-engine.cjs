@@ -1,6 +1,12 @@
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
 const {parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment}=require('./assistant-attachments.cjs');
 const {assistantTool,assistantMessages,normalizeTask,interpretAssistant}=require('./assistant-core.cjs');
+function prepareModelResult(args,input,snapshot,today){
+  if(ambiguousDueDate(input.question)){for(const step of args?.action==='workflow'?(args.steps||[]):[args]){if(['sale','purchase','issued_due_date'].includes(step?.action))step.due_date='';if(step?.action==='expected_date')step.expected_date='';}}
+  if(/\b(reverse|correct|correction)\b/i.test(input.question)&&/\b(rebook|replacement|replace|recreate|reissue|then|and book|and record)\b/i.test(input.question)&&args?.action==='reverse_entry')throw new Error('This request includes a replacement. Ask for a combined correction and replacement so both are reviewed together. Nothing has been reversed.');
+  if(args?.action==='expense'&&/\b(recurring|scheduled|occurrence)\b/i.test(input.question))args.action='recurring_expense';
+  return input.attachment?prepareAttachment(args,input,snapshot,today,interpretAssistant):interpretAssistant(args,snapshot,today,input.task,input.question);
+}
 async function runAssistant(body,{rpc,env,fetchImpl}){
  if(body.replace_request&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.replace_request))throw new Error('Invalid previous draft reference.');
  const parsed=parseInput({...body,intent:undefined}),input={...parsed,task:normalizeTask(body.task)},cap=await rpc('sahay_assistant_capabilities',{p_entity:parsed.entity});
@@ -28,10 +34,7 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
   try{args=JSON.parse(calls[0].function.arguments);}catch{throw new Error('The assistant response was incomplete. Please retry.');}
-  if(ambiguousDueDate(input.question)){for(const step of args?.action==='workflow'?(args.steps||[]):[args]){if(['sale','purchase','issued_due_date'].includes(step?.action))step.due_date='';if(step?.action==='expected_date')step.expected_date='';}}
-  if(/\b(reverse|correct|correction)\b/i.test(input.question)&&/\b(rebook|replacement|replace|recreate|reissue|then|and book|and record)\b/i.test(input.question)&&args?.action==='reverse_entry')throw new Error('This request includes a replacement. Ask for a combined correction and replacement so both are reviewed together. Nothing has been reversed.');
-  if(args?.action==='expense'&&/\b(recurring|scheduled|occurrence)\b/i.test(input.question))args.action='recurring_expense';
-  result=input.attachment?prepareAttachment(args,input,snapshot,today,interpretAssistant):interpretAssistant(args,snapshot,today,input.task,input.question);
+  result=prepareModelResult(args,input,snapshot,today);
   }
   if(result.proposal&&['workflow','reverse_entry','issued_due_date'].includes(result.proposal.kind)&&Number(cap.version||0)<6)throw new Error('Apply Query 26 to enable Phase 4 corrections and combined tasks.');
   if(result.proposal&&['trade_document','convert_document','return_document'].includes(result.proposal.kind)&&Number(cap.version||0)<5)throw new Error('Apply Query 25 to enable Phase 2 documents, conversions and returns.');
@@ -43,4 +46,4 @@ async function runAssistant(body,{rpc,env,fetchImpl}){
   return await rpc('sahay_ai_request',{...base,p_action:'finish',p_claim:claim,p_result:result});
  }catch(error){if(claim)try{await rpc('sahay_ai_request',{...base,p_action:'fail',p_claim:claim});}catch{}throw error;}
 }
-module.exports={runAssistant};
+module.exports={runAssistant,prepareModelResult};

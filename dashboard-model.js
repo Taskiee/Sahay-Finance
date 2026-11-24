@@ -36,7 +36,7 @@ function savedScenarioComparison(snapshot,events,asOf){
  return {events:valid?base.map(event=>{const change=modified.get(scenarioOriginKey(event.origin));return change?{...event,date:change.revised_date,cents:change.revised_amount,scenario:true,baseDate:event.date,baseCents:event.cents}:event;}):base,valid,mode:'saved',scenario,issues};
 }
 function liveDashboardModel(snapshot, asOf = businessDate(), horizon = 30) {
-  const remaining = posting => liveDocumentRemaining(posting, snapshot.postings);
+  const remaining = posting => posting.amount-snapshot.postings.filter(row=>row.source_id===posting.id&&!row.voided&&row.kind!=='reversal').reduce((sum,row)=>sum+row.amount-Number(row.refund_amount||0),0);
   const dues = snapshot.postings.filter(row => ["sale", "purchase"].includes(row.kind) && remaining(row) > 0).map(row => {
     const dates = snapshot.payment_dates.find(date => date.posting_id === row.id);
     return { ...row, open: remaining(row), party: snapshot.parties.find(party => party.id === row.party_id)?.name || "Unknown party",

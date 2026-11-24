@@ -1,3 +1,4 @@
+const {runConversation}=require('../conversation-engine.cjs');
 const {runAssistant}=require('../assistant-engine.cjs');
 const {saleProposal,purchaseProposal,saleTool,purchaseTool,transactionIntent,ambiguousDueDate,modelMessages,parseInput,fingerprint}=require('../ai-sale-model.cjs');
 const supabase='https://rjkhxmpiusqgnjdwsxbu.supabase.co';
@@ -6,7 +7,7 @@ function createHandler({env=process.env,fetchImpl=fetch}={}){
  return async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');
   const send=(status,data)=>{res.statusCode=status;res.end(JSON.stringify(data));};
-  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'phase5-reviewed-attachment-entries'});
+  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'phase6-conversational-assistant',conversation:true});
   if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(405,{error:'Method not allowed.'});}
   const host=req.headers.host,origin=req.headers.origin;
   if(!host||!origin||!['https://'+host,'http://'+host].includes(origin)||!String(req.headers['content-type']||'').startsWith('application/json'))return send(403,{error:'Send requests from the Sahay website.'});
@@ -16,12 +17,13 @@ function createHandler({env=process.env,fetchImpl=fetch}={}){
   let input,claim,hash;
   const rpc=async(name,args)=>{
    const response=await fetchImpl(supabase+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
-   const data=await response.json();if(!response.ok){const error=new Error(response.status===404?(name==='sahay_assistant_capabilities'?'Apply Query 22 to enable the shared assistant.':name==='sahay_ai_capabilities'?'Apply Query 21 to enable AI purchase entry.':'Apply Query 20 to enable AI transaction entry.'):data.message||'Business data is unavailable.');error.status=[401,403].includes(response.status)?response.status:/Daily AI request limit|AI is busy/.test(error.message)?429:/still processing/.test(error.message)?409:400;throw error;}return data;
+   const data=await response.json();if(!response.ok){const error=new Error(response.status===404?(['sahay_conversation_request','sahay_conversation_draft'].includes(name)?'Apply Query 28 to enable conversational Ask Sahay.':name==='sahay_assistant_capabilities'?'Apply Query 22 to enable the shared assistant.':name==='sahay_ai_capabilities'?'Apply Query 21 to enable AI purchase entry.':'Apply Query 20 to enable AI transaction entry.'):data.message||'Business data is unavailable.');error.status=[401,403].includes(response.status)?response.status:/Daily AI request limit|AI is busy/.test(error.message)?429:/still processing/.test(error.message)?409:400;throw error;}return data;
   };
   try{
    let body=req.body;if(body===undefined){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>40000)throw new Error('Request is too large.');chunks.push(chunk);}body=Buffer.concat(chunks).toString('utf8');}
    if(typeof body==='string'){if(Buffer.byteLength(body)>40000)throw new Error('Request is too large.');body=JSON.parse(body);}
    else if(Buffer.byteLength(JSON.stringify(body||{}))>40000)throw new Error('Request is too large.');
+   if(body?.conversation_version===1)return send(200,await runConversation(body,{rpc,env,fetchImpl}));
    if(body?.assistant_version===2)return send(200,await runAssistant(body,{rpc,env,fetchImpl}));
    input=parseInput(body);hash=fingerprint(input);
    const kind=transactionIntent(input);
