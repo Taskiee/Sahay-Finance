@@ -9,7 +9,11 @@ function sourcePrerequisite(result,source,snapshot,today,question){
  const task=result.task,state=result.document_state,facts=new Map(state.facts.map(f=>[f.field,f]));
  if(!['document_date','document_total_inr','currency','tax_inr'].every(k=>facts.has(k)))return result;
  const computed=(task.lines||[]).reduce((sum,l)=>sum+(Number.isInteger(l.units)&&l.units>0&&pricePaise(l.price_inr)?l.units*pricePaise(l.price_inr):NaN),0);
- if(!Number.isSafeInteger(computed)||computed!==pricePaise(facts.get('document_total_inr').value))return {...result,text:'The item quantities and prices do not reconcile with the printed total. Check the source or clarify the line values before preparing a master or transaction.',document_state:{...state,pending_master:null,missing:['Line amounts must match the printed total']}};
+ // Missing/unverified line fields are not an arithmetic mismatch. Preserve the
+ // validator's focused missing-field/date reply instead of replacing it.
+ if(!task.lines?.length||!Number.isSafeInteger(computed))return result;
+ if(computed!==pricePaise(facts.get('document_total_inr').value))return {...result,text:'Nothing has been posted. Verified line calculation: '+task.lines.map(l=>l.units+' × INR '+l.price_inr).join(' + ')+' = INR '+(computed/100).toFixed(2)+', but the printed total is INR '+facts.get('document_total_inr').value+'. Please correct the conflicting line or total; approval cannot bypass this difference.',document_state:{...state,pending_master:null,missing:['Line amounts must match the printed total']}};
+ if(require('./document-state.cjs').postingDateReply(question)==='original')return result;
  const ask=(text,pending)=>({...result,text:text+' Nothing has been posted.',document_state:{...state,pending_master:pending||null,missing:[text]}});
  let pending;const role=task.action==='sale'?'customer':'supplier';
  if(facts.has('party_name')&&!snapshot.parties.some(p=>norm(p.name)===norm(task.party_name)&&p.kind===role)){

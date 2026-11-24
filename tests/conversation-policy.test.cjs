@@ -62,7 +62,7 @@ test('a Hindi/Hinglish input receives English without changing document language
 
 test('short missing-detail replies continue the retained file even when the router omits document_id',async()=>{
  const {prepareAttachment,parseAttachment}=require('../assistant-attachments.cjs'),{interpretAssistant}=require('../assistant-core.cjs'),{planUnified}=require('../unified-planner.cjs');
- const f=fixture(today);f.question='Prepare a credit purchase from this file';f.args.due_date=null;f.args.evidence=f.args.evidence.filter(e=>e.field!=='due_date');
+ const f=fixture(today);f.question='Prepare a credit purchase from this file; post today';f.args.due_date=null;f.args.evidence=f.args.evidence.filter(e=>e.field!=='due_date');
  const source={...parseAttachment({...f.attachment,facts_from_source:true},f.question),entity};
  const first=prepareAttachment(f.args,{attachment:source,question:f.question},f.snapshot,today,interpretAssistant);assert.ok(first.document_state.missing.length);
  const h=harness([['prepare_attachment_entry',{action:'purchase',document_count:1,due_date:'2099-11-30',evidence:[{field:'due_date',origin:'user',section:'user',quote:'2099-11-30'}]}]]);

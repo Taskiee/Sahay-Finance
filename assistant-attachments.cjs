@@ -116,7 +116,8 @@ function prepareAttachment(args,input,snapshot,today,interpret){
  if(args.currency!=='INR')missing.push('explicit INR currency confirmation');
  if(args.tax_inr!==undefined&&args.tax_inr!==null&&!/^0(?:\.0{1,2})?$/.test(args.tax_inr))return reply('Tax-bearing documents are not supported. Use the normal review process; no tax is discarded.');
  if(args.document_number)proof('document_number',args.document_number);
- if(args.document_date!==today&&!/\b(?:post|book|record)\s+(?:(?:it|this|the entry)\s+)?(?:as of\s+)?today\b/i.test(source.ownerText))missing.push('explicit “post today” confirmation: original date '+(args.document_date||'unknown')+' differs from today '+today);
+ const dateChoice=source.ownerText.split('\n').map(line=>documentState.postingDateReply(line)||(!/\b(?:do not|don't|never|not)\b/i.test(line)&&/\b(?:post|book|record)\s+(?:(?:it|this|the entry)\s+)?(?:as of\s+)?today\b/i.test(line)?'today':null)).filter(Boolean).at(-1);
+ if(args.document_date!==today&&dateChoice!=='today')missing.push('explicit “post today” confirmation: original date '+(args.document_date||'unknown')+' differs from today '+today);
  if(['sale','purchase'].includes(action)&&['cash','bank'].includes(args.payment_terms)&&!/\b(full|fully|paid in full|cash purchase|cash sale|bank purchase|bank sale)\b/i.test(source.ownerText)&&!(source.facts_from_source&&/\b(paid in full|fully paid|full payment (?:received|made)|paid (?:in )?cash|cash paid|cash received|cash sale|cash purchase)\b/i.test(source.sections.map(s=>s.text).join(' '))))missing.push('explicit full-settlement confirmation (or credit/partial terms)');
  const task={action};
  const relevant=['sale','purchase'].includes(action)?['party_name','payment_terms',...(['credit','partial'].includes(args.payment_terms)?['due_date']:[]),...(['cash','bank','partial'].includes(args.payment_terms)?['account_name']:[]),...(args.payment_terms==='partial'?['amount_inr']:[])]:action==='expense'?['amount_inr','account_name','category_name']:['party_name','amount_inr','account_name','document_reference'];
@@ -126,13 +127,14 @@ function prepareAttachment(args,input,snapshot,today,interpret){
   task.lines=(Array.isArray(args.lines)?args.lines:[]).slice(0,10).map((l,i)=>{const out={};for(const key of ['item_name','units','price_inr',...(l?.unit_label?['unit_label']:[])])if(proof('lines.'+i+'.'+key,l?.[key]))out[key]=l[key];return out;});
  }
  const state=documentState.record(source,action,args,checked,missing);
+ if(documentState.postingDateReply(input.question)==='original'&&args.document_date!==today)return {...reply('The original invoice date is '+args.document_date+'. File-backed entries currently post on today’s date ('+today+'); posting this file on its original date is not supported. I have kept the original date and verified details. You can choose to post today with the original date retained as source context, or cancel. No date has been changed.'),task,document_state:state};
  if(missing.length)return {...reply('Please confirm '+[...new Set(missing)][0]+'. I have kept this document and the verified details; you do not need to repeat them.'),task,document_state:state};
  let result=interpret(task,snapshot,today,null,input.question);
  if(!result.proposal)return {...result,attachment_pending:true,document_state:{...state,missing:state.missing.length?state.missing:[result.text.slice(0,600)]}};
  const p=result.proposal;if(!['sale','purchase','settled_sale','settled_purchase','partial_sale','partial_purchase','expense','receipt','payment'].includes(p.kind))throw Error('This attachment action is not supported.');
  const computed=p.lines?p.lines.reduce((n,l)=>n+l.units*l.price,0):p.amount;
  if(computed!==total)return {...reply('The prepared total INR '+(computed/100).toFixed(2)+' does not match the printed final total INR '+(total/100).toFixed(2)+'. Supply a complete/corrected source or resolve the discrepancy before preparing an entry.'),task};
- const metadata={post_today_confirmed:args.document_date===today||/\b(?:post|book|record)\s+(?:(?:it|this|the entry)\s+)?(?:as of\s+)?today\b/i.test(source.ownerText),name:source.name,sha256:source.sha256,text_hash:source.text_hash,ocr:source.ocr,document_number:args.document_number||null,document_date:args.document_date,total,currency:'INR',tax:0,evidence:checked};
+ const metadata={post_today_confirmed:args.document_date===today||dateChoice==='today',name:source.name,sha256:source.sha256,text_hash:source.text_hash,ocr:source.ocr,document_number:args.document_number||null,document_date:args.document_date,total,currency:'INR',tax:0,evidence:checked};
  return {...result,document_state:state,text:'Check the extracted values and source excerpts, then confirm the entry. Nothing has been posted. '+(source.ocr?'OCR can misread numbers and names. ':'')+'The original document date is retained as source context; posting is today.',proposal:{kind:'attachment_entry',date:today,source:metadata,entry:p},attachment_pending:true};
 }
 module.exports={parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment,taxConflict,valueInQuote,sourceExcerpt,resolveEvidence};

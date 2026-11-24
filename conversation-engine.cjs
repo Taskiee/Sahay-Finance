@@ -107,6 +107,9 @@ async function runConversation(body,{rpc,env,fetchImpl}){
     result={...result,text:answer};
    }
    result={...result,conversation_version:1,...(fileStates.size?{document_states:[...fileStates.values()]}:{})};if(result.proposal||result.task||result.cancel){result.assistant_version=2;if(body.replace_request&&(result.task||result.cancel))result.supersedes=body.replace_request;result.conversation_context=context;}result.conversation_context={...(result.conversation_context||context),reply_language:language};return rpc(requestRPC,{...base,p_action:'finish',p_claim:claim,p_result:result});};
+  if(body.mode==='unified'&&cap.can_write&&input.fileContext?.document_state?.document_count===1&&!input.newDocumentIds.length&&documentState.postingDateReply(input.question)){
+   return finish(await planUnified({body,input,args:{},toolName:'continue_attachment',snapshot,cap,today,deadline,recovery,rpc,env,fetchImpl}));
+  }
   for(let round=0;round<4;round++){
    if(Date.now()>deadline-2000)break;
    const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:boundedMessages(messages,toolset),tools:toolset,tool_choice:'required',parallel_tool_calls:false,temperature:0.2,reasoning_effort:'low',max_completion_tokens:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(20000,deadline-Date.now())))},{deadline,recovery,stage:'conversation'});

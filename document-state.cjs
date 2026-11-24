@@ -36,6 +36,13 @@ function readState(source,resolve){
  if(tax&&!facts.some(f=>f.field==='tax_inr'))facts.push(tax);
  return {version:1,entity:source.entity||null,sha256:source.sha256,text_hash:textHash(source),pending_master:facts.length?source.document_state?.pending_master||null:null,action:source.document_state?.action||null,document_count:facts.length&&source.document_state?.text_hash===textHash(source)?source.document_state?.document_count||null:null,facts,missing:source.document_state?.missing||[]};
 }
-function resumeQuestion(q){return /^(?:please\s+)?(?:book|prepare|continue|resume|review)(?:\s+(?:it|this|the|my|pending|sale|purchase|expense|invoice|bill|receipt|document|file|entry|draft|transaction|now|again|for|review))*[.! ]*$/i.test(q.trim());}
+function postingDateReply(q){
+ const text=String(q||'').trim();
+ if(/\b(?:do not|don't|not|never)\b/i.test(text))return null;
+ if(/^(?:please\s+)?(?:post|book|record)(?:\s+(?:it|this|the|entry|entries|invoice|sale|purchase|expense|with|using|as|of|on|for|date|today|today's|todays))+[.! ]*$/i.test(text)&&/\btoday(?:'s|s)?\b/i.test(text))return 'today';
+ if(/^(?:(?:please\s+)?(?:post|book|record|use|keep)(?:\s+(?:it|this|with|the|on|as|of))?\s+)?original\s+date(?:\s+\d{4}-\d{2}-\d{2})?[.! ]*$/i.test(text))return 'original';
+ return null;
+}
+function resumeQuestion(q){return !!postingDateReply(q)||/^(?:please\s+)?(?:book|prepare|continue|resume|review)(?:\s+(?:it|this|the|my|pending|sale|purchase|expense|invoice|bill|receipt|document|file|entry|draft|transaction|now|again|for|review))*[.! ]*$/i.test(q.trim());}
 function refersToPending(q){return resumeQuestion(q)||/\b(?:this|that|same|pending)\s+(?:document|invoice|file|receipt|sale|purchase|expense|entry|draft)\b/i.test(q)||/\b(?:from|using)\s+(?:the|my|uploaded|attached)\s+(?:document|invoice|file|receipt)\b/i.test(q)||/^(?:sorry|actually|correction)\b/i.test(q);}
-module.exports={parseState,hydrate,record,readState,resumeQuestion,refersToPending};
+module.exports={parseState,hydrate,record,readState,resumeQuestion,refersToPending,postingDateReply};

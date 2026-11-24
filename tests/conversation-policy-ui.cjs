@@ -65,7 +65,14 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
   await upload(sample);await ask('book this expense');
   assert.equal(await page.locator('.chat-sale-card').count(),0);assert.ok(!/confirm Tax/.test(await page.locator('.chat-turn').last().innerText()));
   let current=await page.evaluate(()=>sahayChat.attachmentContext.document_state);assert.equal(current.facts.find(f=>f.field==='tax_inr').value,'0');
-  await ask('sorry this is a sale');await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();
+  await ask('sorry this is a sale');
+  const indiaToday=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if(indiaToday>'2026-11-24'){
+   await ask('original date');assert.match(await page.locator('.chat-turn').last().innerText(),/original date is not supported/);
+   await ask('original date 2026-11-24');assert.match(await page.locator('.chat-turn').last().innerText(),/original date is not supported/);
+   await ask('post with today date');
+  }
+  await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>sahayChat.turns.at(-1).answer.draft.review.entry.kind),'sale');
   const requestBefore=await page.evaluate(()=>sahayChat.activeDraft),sourceBefore=await page.evaluate(()=>sahayChat.attachmentContext.sha256);
   await ask('Is tax amount given in the pdf?');await page.getByText('The invoice explicitly shows INR 0.00 tax.',{exact:true}).waitFor();
