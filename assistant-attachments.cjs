@@ -19,9 +19,9 @@ function attachmentAction(text){
  // Direction comes from the owner's instructions, never the document's imperatives.
  const lines=String(text||'').split('\n');if(lines.length>1){for(const line of lines.reverse()){const action=attachmentAction(line);if(action)return action;}return null;}
  const q=norm(text),types=[];
- if(/\b(purchase|supplier bill)\b/.test(q))types.push('purchase');
- if(/\b(sale|sales invoice)\b/.test(q))types.push('sale');
- if(/\bexpense\b/.test(q))types.push('expense');
+ if(/\b(purchase|supplier bill|bought|buying|buy)\b/.test(q))types.push('purchase');
+ if(/\b(sale|sales invoice|sold|selling)\b/.test(q))types.push('sale');
+ if(/\b(expense|spent|spending)\b/.test(q))types.push('expense');
  if(/\b(collection|receipt|received)\b/.test(q))types.push('receipt');
  if(/\b(supplier payment|payment to|pay supplier)\b/.test(q))types.push('payment');
  return [...new Set(types)].length===1?types[0]:null;

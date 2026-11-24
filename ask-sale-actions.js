@@ -13,8 +13,8 @@ async function loadSahayAIStatus(){
  return sahayAI.loading;
 }
 function sahayAIModeHTML(){
- if(!liveWorkspace)return '<div class="chat-mode"><p class="chat-connection">Sample preview — Groq is not being used.</p><a href="index.html#choose">Sign in and select your business to use conversational Ask Sahay</a></div>';
- return '<div class="chat-mode"><p class="chat-connection">'+(sahayAI.status?.enabled&&sahayAI.status?.conversation?'<span class="chat-status-dot" aria-hidden="true"></span> Groq conversational mode available · Review entries before posting.':'Conversational Ask Sahay is not connected. Sending a question will recheck the connection.')+'</p><details><summary>What I can do</summary><p>Ask in your own words, look up saved records, explain concepts and follow up within this conversation. Quotations, proformas, orders/challans, conversions and returns/refunds; sales and purchases with credit, partial or full settlement; parties and items; stock opening/loss; transfers; loan funding, instalments and repayments; expenses, collections, expected dates and financial explanations. Reversals, issued due-date corrections, short combined tasks and source-backed sales, purchases, expenses, collections or payments from readable attachments. Other bookkeeping actions are still being connected.</p></details></div>';
+ if(!liveWorkspace)return '<div class="chat-mode"><p class="chat-connection">Sample preview — Groq is not being used.</p><a href="index.html#choose">Sign in and select your business</a></div>';
+ return '';
 }
 function sahaySaleCard(turn,index){
  const attachment=sahayAttachmentCard(turn,index);if(attachment!==null)return attachment;
@@ -34,7 +34,7 @@ function sahaySaleCard(turn,index){
 function wireSahayAI(){
  for(const input of sahayPanel.querySelectorAll('[data-attachment-check]'))input.addEventListener('change',()=>{const turn=sahayChat.turns[Number(input.dataset.attachmentCheck)];if(turn&&!turn.saleBusy&&!sahayChat.pending){turn.attachmentChecked=input.checked;renderSahayChat();}});
  for(const button of sahayPanel.querySelectorAll('[data-ai-sale]'))button.addEventListener('click',async()=>{
-  const turn=sahayChat.turns[Number(button.dataset.aiTurn)],entity=liveWorkspace;if(!turn||turn.cancelled||turn.saleBusy||sahayChat.pending||turn.invoice_id||!entity)return;
+  const turn=sahayChat.turns[Number(button.dataset.aiTurn)],entity=liveWorkspace;if(sahayChat.mode!=='bookkeeping'||!turn||turn.cancelled||turn.sourceReplaced||turn.saleBusy||sahayChat.pending||turn.invoice_id||!entity)return;
   const attachment=turn.answer.draft?.review.kind==='attachment_entry';if(attachment&&button.dataset.aiSale==='confirm'&&!turn.attachmentChecked)return;
   const action=attachment&&button.dataset.aiSale==='confirm'?'confirm_attachment':button.dataset.aiSale;turn.saleBusy=true;turn.saleError=['confirm','confirm_attachment'].includes(action)?'Saving transaction…':'Refreshing source data…';renderSahayChat();
   try{
@@ -48,16 +48,16 @@ function wireSahayAI(){
   finally{turn.saleBusy=false;if(liveWorkspace?.id===entity.id)renderSahayChat();}
  });
 }
-async function requestSahayAISale(question,signal,{attachment=null,conversation=false,fileContext=null}={}){
+async function requestSahayAISale(question,signal,{attachment=null,conversation=false,fileContext=null,documents=[]}={}){
  if(!liveWorkspace)throw new Error('Sign in and select a business to prepare a sale or purchase.');
  if(location.protocol==='file:')throw new Error('Open the hosted Sahay website to use AI transaction entry.');
  const entity=liveWorkspace;
  const {data:session,error}=await liveAuth.client.auth.getSession();if(error||!session.session?.access_token)throw new Error('Sign in again to use AI transaction entry.');
- const history=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).slice(-2).flatMap(turn=>[{role:'user',content:turn.question.slice(0,700)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?' Prepared draft: '+JSON.stringify(turn.answer.draft.review):'')).slice(0,700)}]);
- const conversationHistory=conversation?sahayChat.turns.filter(turn=>!turn.files.length&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry').slice(fileContext?-2:-6).flatMap(turn=>[{role:'user',content:turn.question.slice(0,1600)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?' Draft reference: '+turn.answer.draft.request_id+'; UI state: '+(turn.invoice_id?'saved':turn.cancelled?'cancelled':'awaiting confirmation')+'.':'')+(turn.result?.record_id?' Confirmed record reference: '+turn.result.record_id+'; '+turn.result.route:'')).slice(0,1600)}]):[];
- const previous=sahayChat.turns.filter(turn=>turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).at(-1)?.answer;
+ const history=sahayChat.turns.filter(turn=>(turn.mode||'ask')===sahayChat.mode&&turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).slice(-2).flatMap(turn=>[{role:'user',content:turn.question.slice(0,700)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?(turn.invoice_id?' Confirmed and saved record: '+turn.invoice_id+'. Review context: ':' Prepared draft: ')+JSON.stringify(turn.answer.draft.review):'')).slice(0,700)}]);
+ const conversationHistory=conversation?sahayChat.turns.filter(turn=>!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry').slice(fileContext?-2:-6).flatMap(turn=>[{role:'user',content:turn.question.slice(0,1600)},{role:'assistant',content:(turn.answer.text+(turn.answer.draft?' Draft reference: '+turn.answer.draft.request_id+'; UI state: '+(turn.invoice_id?'saved':turn.cancelled?'cancelled':'awaiting confirmation')+'.':'')+(turn.result?.record_id?' Confirmed record reference: '+turn.result.record_id+'; '+turn.result.route:'')).slice(0,1600)}]):[];
+ const previous=sahayChat.turns.filter(turn=>(turn.mode||'ask')===sahayChat.mode&&turn.answer.aiSale&&!turn.answer.topic&&!turn.answer.attachment_pending&&turn.answer.draft?.review.kind!=='attachment_entry'&&!turn.files.length).at(-1)?.answer;
  const intent=previous?.transaction_kind||previous?.draft?.review.kind;
- const body={assistant_version:2,entity:entity.id,question,history:attachment?[]:conversation?conversationHistory:history,...(conversation?{conversation_version:1,conversation_context:sahayChat.conversationContext||null,...(fileContext?{attachment_context:fileContext}:{}),page:location.hash.slice(1)||'home'}:{}),...(attachment?{attachment}:{}),task:sahayChat.assistantTask||null,replace_request:sahayChat.activeDraft||null,...(['sale','purchase'].includes(intent)?{intent}:{})};
+ const body={assistant_version:2,mode:sahayChat.mode,entity:entity.id,question,history:attachment?[]:conversation?conversationHistory:history,...(conversation?{conversation_version:1,mode:sahayChat.mode,documents_context:documents.map(d=>({name:d.name,sha256:d.sha256,partial:!!d.partial,sections:d.sections})),conversation_context:sahayChat.conversationContext||null,...(fileContext?{attachment_context:fileContext}:{}),page:location.hash.slice(1)||'home'}:{}),...(attachment?{attachment}:{}),task:sahayChat.mode==='bookkeeping'?sahayChat.assistantTask||null:null,replace_request:sahayChat.activeDraft||null,...(['sale','purchase'].includes(intent)?{intent}:{})};
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body)));const signature=Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
  const key='sahay-ai-message/'+entity.id;let pending;try{pending=JSON.parse(sessionStorage.getItem(key));}catch{}
  if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
