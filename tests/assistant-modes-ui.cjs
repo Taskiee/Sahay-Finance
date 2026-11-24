@@ -1,3 +1,4 @@
+// Legacy caller compatibility: the released Ask Sahay UI has no mode controls.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {chromium}=require(process.env.SAHAY_PLAYWRIGHT),{createServer}=require('../server');
 const {word}=require('./attachment-fixtures.cjs'),fixture=require('./attachment-fixture.cjs');
@@ -57,19 +58,19 @@ const {runConversation}=require('../conversation-engine.cjs'),{runAssistant}=req
    location.hash='home';
   },f.snapshot);
   await page.locator('#ask-sahay').click();
-  assert.equal(await page.getByRole('tab',{name:'Ask Sahay',exact:true}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('[role=tablist]').count(),0);await page.evaluate(()=>{sahayChat.mode='ask';renderSahayChat();});
   assert.equal(await page.getByText('What I can do',{exact:true}).count(),0);
   async function ask(q){const count=await page.evaluate(()=>sahayChat.turns.length);await page.locator('[name=question]').fill(q);await page.locator('#send-sahay').click();await page.waitForFunction(n=>sahayChat.turns.length===n+1||!!sahayChat.error,count);assert.equal(await page.evaluate(()=>sahayChat.error),'');}
   await ask('What is photosynthesis?');await page.getByText('Photosynthesis uses sunlight to help plants make food.',{exact:true}).waitFor();
   await page.locator('#sahay-files').setInputFiles({name:'supplier.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:word(f.attachment.sections[0].text)});
   await ask('Explain this document');assert.equal(await page.evaluate(()=>sahayChat.documents.length),1);assert.equal(requests.at(-1).mode,'ask');assert.equal(await page.getByRole('heading',{name:'Review attachment entry',exact:true}).count(),0);
   await ask('And what quantity does it show?');assert.ok(requests.at(-1).history.some(m=>m.content.includes('Explain this document')));assert.ok(requests.at(-1).documents_context.length);
-  const beforeModeSwitch=requests.length;await page.locator('[name=question]').fill(f.question);await page.getByRole('tab',{name:'AI Bookkeeping',exact:true}).click();assert.equal(requests.length,beforeModeSwitch);assert.equal(await page.locator('[name=question]').inputValue(),f.question);assert.equal(await page.evaluate(()=>sahayChat.documents.length),1);
+  const beforeModeSwitch=requests.length;await page.locator('[name=question]').fill(f.question);await page.evaluate(()=>{sahayChat.mode='bookkeeping';renderSahayChat();});assert.equal(requests.length,beforeModeSwitch);assert.equal(await page.locator('[name=question]').inputValue(),f.question);assert.equal(await page.evaluate(()=>sahayChat.documents.length),1);
   await page.locator('#send-sahay').click();await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();assert.ok(requests.at(-1).attachment);assert.equal(requests.at(-1).conversation_version,undefined);assert.equal(await page.evaluate(()=>actionCalls.length),0);
-  await page.getByRole('tab',{name:'Ask Sahay',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Confirm Attachment Entry',exact:true}).isDisabled(),true);await page.locator('#sahay-files').setInputFiles({name:'supplier.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:word(f.attachment.sections[0].text.replaceAll('120.00','240.00'))});
+  await page.evaluate(()=>{sahayChat.mode='ask';renderSahayChat();});assert.equal(await page.getByRole('button',{name:'Confirm Attachment Entry',exact:true}).isDisabled(),true);await page.locator('#sahay-files').setInputFiles({name:'supplier.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:word(f.attachment.sections[0].text.replaceAll('120.00','240.00'))});
   await ask('What is the revised total?');assert.equal(await page.evaluate(()=>sahayChat.documents.length),1);assert.ok(requests.at(-1).documents_context[0].sections.some(s=>s.text.includes('240.00')));assert.ok(!requests.at(-1).documents_context[0].sections.some(s=>s.text.includes('120.00')));await page.getByText('The revised document total is INR 240.00.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Confirm Attachment Entry',exact:true}).count(),0);assert.ok(await page.evaluate(()=>sahayChat.turns.some(t=>t.sourceReplaced)));
   // A normal typed entry can explicitly exclude the retained document.
-  await page.getByRole('tab',{name:'AI Bookkeeping',exact:true}).click();await page.locator('#sahay-use-documents').uncheck();const callsBefore=modelCalls.length;
+  await page.evaluate(()=>{sahayChat.mode='bookkeeping';renderSahayChat();});await page.locator('#sahay-use-documents').uncheck();const callsBefore=modelCalls.length;
   await ask('Book two bottles of Cooking Oil to Meera Stores at fifty rupees each, paid in Cash today.');assert.equal(modelCalls.length,callsBefore+1);assert.equal(requests.at(-1).attachment,undefined);await page.getByRole('heading',{name:'Review fully paid sale',exact:true}).waitFor();assert.equal(await page.evaluate(()=>actionCalls.length),0);
   await page.getByRole('button',{name:'Confirm Sale',exact:true}).click();await page.waitForFunction(()=>actionCalls.length===1);assert.equal(await page.evaluate(()=>actionCalls[0].p_action),'confirm');
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);

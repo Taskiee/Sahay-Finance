@@ -66,3 +66,13 @@ test('date fast paths do not bind an explicitly labelled sale date to a pending 
  const r=await runTrade({input:{question:'The sale occurred 22-11-2026'},state:s,snapshot,today,cap,env:{},fetchImpl:async()=>{calls++;throw Error('No model call needed');}});
  assert.equal(calls,0);assert.equal(r.trade_state.transaction_date,'2026-11-22');assert.equal(r.trade_state.payment_date,undefined);assert.equal(r.trade_state.pending.field,'payment_date');assert.equal(r.proposal,undefined);
 });
+
+
+test('natural total and cash replies resolve the reported clarification loop',()=>{
+ let state={...ready(),pending:{field:'amount_basis'}};delete state.amount_basis;
+ state=applyUpdates(state,[u('amount_basis','total','100 for 2 units')],'100 for 2 units',today);
+ assert.equal(state.amount_basis,'total');assert.equal(nextTrade(state,snapshot,today,cap).proposal.lines[0].price,5000);
+ delete state.settlement;state.pending={field:'settlement'};
+ state=applyUpdates(state,[u('settlement','fully_paid','fully paid through cash')],'fully paid through cash',today);
+ assert.equal(state.settlement,'cash');assert.equal(nextTrade(state,snapshot,today,cap).proposal.terms,'cash');
+});

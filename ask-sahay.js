@@ -5,7 +5,7 @@ const sahayQuestions = {
   "stock-reordering": ["What happens to my cash if I reorder Cooking Oil 1 L?"],
   profitability: ["Which product contributes the most gross profit?"],
 };
-const sahayChat = { mode:"ask", useDocuments:true, route: "home", business: "sample", aiSales: false, assistantTask: null, resumeTask:null, bookkeepingOrigin:null, tradeState:null, attachmentContext: null, financeContext: null, conversationContext: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
+const sahayChat = { mode:"unified", useDocuments:true, route: "home", business: "sample", aiSales: false, assistantTask: null, resumeTask:null, bookkeepingOrigin:null, tradeState:null, attachmentContext: null, financeContext: null, conversationContext: null, activeDraft: null, turns: [], documents: [], opener: null, draft: "", files: [], error: "", pending: false, controller: null, listening: false };
 let sahayRecognition;
 const sahayPanel = document.querySelector("#sahay-chat");
 const sahayButton = document.querySelector("#ask-sahay");
@@ -119,10 +119,9 @@ function sahayFinanceActions(answer){
 function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
-  const questions = live && sahayChat.mode==='bookkeeping' ? ["Prepare a sale for review", "Record an expense", "Book a purchase from this document"] : live ? ["What needs my attention this week?", "Explain my finances", "Compare profit this month with last month"] : sahayQuestions[sahayChat.route] ?? sahayQuestions.home;
+  const questions=live?["What needs my attention this week?","Book a sale","Record an expense from a document"]:sahayQuestions[sahayChat.route]??sahayQuestions.home;
   sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div>
-    <div class="chat-mode-tabs" role="tablist" aria-label="Assistant mode"><button type="button" role="tab" data-sahay-mode="ask" aria-selected="${sahayChat.mode==='ask'}" aria-pressed="${sahayChat.mode==='ask'}" ${sahayChat.pending?'disabled':''}>Ask Sahay</button><button type="button" role="tab" data-sahay-mode="bookkeeping" aria-selected="${sahayChat.mode==='bookkeeping'}" aria-pressed="${sahayChat.mode==='bookkeeping'}" ${sahayChat.pending?'disabled':''}>AI Bookkeeping</button></div>
-    <p class="chat-intro">${live ? (sahayChat.mode==='ask'?"Ask about your business, a document, or anything you want explained.":"Describe an entry or attach a document. Review before saving.") : "Sample preview only. Select a signed-in business for AI conversation."}</p>
+    <p class="chat-intro">${live?"Ask a question, describe a transaction, or attach a document. Review before posting.":"Sample preview only. Select a signed-in business for AI conversation."}</p>
     <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
       `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
     ${sahayAIModeHTML()}
@@ -137,12 +136,12 @@ function renderSahayChat() {
       ${turn.answer.links.map((link, linkIndex) => `<p class="chat-source-link"><a href="#${escape(link.route)}" data-sahay-turn="${index}" data-sahay-link="${linkIndex}">${escape(link.label)}</a></p>`).join("")}</div></article>`).join("")}</div>
     ${sahayChat.documents.length ? `<div class="chat-files" aria-label="Read documents">${sahayChat.documents.map((d,i)=>`<span class="chat-file">${escape(d.name)} · Read${d.partial?' partially':''} <button type="button" data-remove-document="${i}" aria-label="Remove read document ${escape(d.name)}" ${sahayChat.pending?'disabled':''}>×</button></span>`).join('')}</div>`:''}
     ${sahayChat.documents.length&&sahayChat.mode==='bookkeeping'?`<label class="chat-intro"><input type="checkbox" id="sahay-use-documents" ${sahayChat.useDocuments?'checked':''} ${sahayChat.pending?'disabled':''}> Use the read document for this entry</label>`:''}
-    ${sahayChat.attachmentContext && sahayChat.mode==='bookkeeping' ? `<p class="chat-intro">Continuing the draft from ${escape(sahayChat.attachmentContext.name)}. Say “cancel” to leave this file draft.</p>` : ""}
-    ${sahayChat.resumeTask&&sahayChat.mode==='bookkeeping'?'<button type="button" id="resume-sahay-task" '+(sahayChat.pending?'disabled':'')+'>Continue pending '+escape(sahayChat.resumeTask.action)+'</button>':''}
+    ${sahayChat.attachmentContext && sahayChat.mode!=='ask' ? `<p class="chat-intro">Continuing the draft from ${escape(sahayChat.attachmentContext.name)}. Say “cancel” to leave this file draft.</p>` : ""}
+    ${sahayChat.resumeTask&&sahayChat.mode!=='ask'?'<button type="button" id="resume-sahay-task" '+(sahayChat.pending?'disabled':'')+'>Continue pending '+escape(sahayChat.resumeTask.action)+'</button>':''}
     <form id="sahay-chat-form">
       <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
-      <small>Reads PDF, .docx, .xlsx, PNG and JPG locally after sending. OCR supports printed English; verify recognised amounts. Scanned PDFs: up to 3 OCR pages. .doc/.xls need conversion. Maximum 5 files, 5 MB each, 15 MB total. Ask Sahay explains extracted text; AI Bookkeeping prepares a supported entry for review. Extracted text is sent to Groq after sending; raw files stay here. Selected does not mean read.</small>` : ""}
+      <small>Reads PDF, .docx, .xlsx, PNG and JPG locally after sending. OCR supports printed English; verify recognised amounts. Scanned PDFs: up to 3 OCR pages. .doc/.xls need conversion. Maximum 5 files, 5 MB each, 15 MB total. Ask Sahay can explain the extracted text or prepare a supported transaction for your review. Extracted text is sent to Groq after sending; raw files stay here. Selected does not mean read.</small>` : ""}
       <div class="chat-actions">
         <input type="file" id="sahay-files" accept=".pdf,.png,.jpg,.jpeg,.xls,.xlsx,.doc,.docx" multiple hidden>
         <button type="button" id="attach-sahay" aria-label="Attach files" ${sahayChat.pending ? "disabled" : ""}>+</button>
@@ -156,7 +155,6 @@ function renderSahayChat() {
       <p class="chat-error" role="alert">${escape(sahayChat.error)}</p>
     </form>`;
   sahayPanel.querySelector('#sahay-use-documents')?.addEventListener('change',event=>{sahayChat.useDocuments=event.target.checked;});
-  for(const button of sahayPanel.querySelectorAll('[data-sahay-mode]'))button.addEventListener('click',()=>{if(sahayChat.pending)return;if(sahayRecognition)sahayRecognition.stop();sahayChat.mode=button.dataset.sahayMode;sahayChat.error='';renderSahayChat();focusSahayDraft();});
   for(const button of sahayPanel.querySelectorAll('[data-remove-document]'))button.addEventListener('click',()=>{if(sahayChat.pending)return;const [removed]=sahayChat.documents.splice(Number(button.dataset.removeDocument),1);markReplacedSahaySources();if(removed?.sha256===sahayChat.attachmentContext?.sha256)sahayChat.attachmentContext=null;renderSahayChat();});
   sahayPanel.querySelector('#resume-sahay-task')?.addEventListener('click',()=>{sahayChat.assistantTask=sahayChat.resumeTask;addSahayDraft('Continue my pending '+sahayChat.resumeTask.action+'.');});
   sahayPanel.querySelector("#cancel-sahay-reading")?.addEventListener("click",()=>sahayChat.controller?.abort());
@@ -186,7 +184,7 @@ function renderSahayChat() {
   sahayPanel.querySelector("#send-sahay").addEventListener("click", sendSahayQuestion);
   for (const button of sahayPanel.querySelectorAll("[data-sahay-question]")) button.addEventListener("click", () => addSahayDraft(button.dataset.sahayQuestion));
   updateSahaySend();
-  if(sahayChat.mode!=='bookkeeping')for(const control of sahayPanel.querySelectorAll('[data-ai-sale],[data-attachment-check]'))control.disabled=true;
+  if(sahayChat.mode==='ask')for(const control of sahayPanel.querySelectorAll('[data-ai-sale],[data-attachment-check]'))control.disabled=true;
   wireSahayAI();
   for (const anchor of sahayPanel.querySelectorAll("[data-sahay-link]")) anchor.addEventListener("click", event => {
     const { route, tab, filters, statement } = sahayChat.turns[anchor.dataset.sahayTurn].answer.links[anchor.dataset.sahayLink];
@@ -269,7 +267,8 @@ async function requestSahayAnswer({ question, files, signal }) {
   }
   if(entity&&location.protocol!=='file:'){
     let answer;
-    if(sahayChat.mode==='bookkeeping'){
+    if(sahayChat.mode==='unified')answer=await requestSahayAISale(question||'Summarise the attached document and explain its key details.',signal,{conversation:true,documents,newDocumentIds:readResults.map(d=>d.sha256),fileContext:sahayChat.attachmentContext});
+    else if(sahayChat.mode==='bookkeeping'){
       if(documents.length&&(files.length||sahayChat.useDocuments)){
         if(documents.length!==1)throw new Error('Choose one document for bookkeeping. Remove the others from Read documents; Ask Sahay can compare multiple documents.');
         let attachment=await sahayAttachmentPayload(documents[0]);

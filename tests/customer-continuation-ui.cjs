@@ -1,3 +1,4 @@
+// Legacy caller compatibility: the released Ask Sahay UI has no mode controls.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {chromium}=require(process.env.SAHAY_PLAYWRIGHT),{createServer}=require('../server'),{runAssistant}=require('../assistant-engine.cjs'),fixture=require('./attachment-fixture.cjs');
 (async()=>{
@@ -27,7 +28,7 @@ const {chromium}=require(process.env.SAHAY_PLAYWRIGHT),{createServer}=require('.
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/vyapar-workflows.html');await page.exposeFunction('saveTestParty',()=>{partySaved=true;s.parties.push({id:'hira',name:'Hira Stores',kind:'customer'});});
   await page.evaluate(snapshot=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Shop',role:'Owner'};liveAuth.activeEntity=liveWorkspace;window.actionCalls=[];liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(name,args){if(name==='sahay_ai_action'){actionCalls.push(args);await window.saveTestParty();return{data:{invoice_id:args.p_request,result:{kind:'create_party',record_id:'hira',route:'parties',label:'Open saved records',text:'Party created.'}}};}return{data:snapshot};}};location.hash='home';},s);
-  await page.locator('#ask-sahay').click();await page.getByRole('tab',{name:'AI Bookkeeping',exact:true}).click();
+  await page.locator('#ask-sahay').click();await page.evaluate(()=>{sahayChat.mode='bookkeeping';renderSahayChat();});
   async function ask(q){const count=await page.evaluate(()=>sahayChat.turns.length);await page.locator('[name=question]').fill(q);await page.locator('#send-sahay').click();await page.waitForFunction(n=>sahayChat.turns.length===n+1||!!sahayChat.error,count);assert.equal(await page.evaluate(()=>sahayChat.error),'');}
   await ask('Book a sale of two units of Cooking Oil to Hira Stores at 50 rupees each, received in Cash today; check whether this is a new customer.');assert.equal(await page.getByRole('button',{name:'Confirm Sale',exact:true}).count(),0);
   await ask('Create new');await page.getByRole('heading',{name:'Review party',exact:true}).waitFor();assert.equal(models,1);assert.equal(await page.evaluate(()=>actionCalls.length),0);assert.equal(await page.evaluate(()=>sahayChat.resumeTask.party_name),'Hira Stores');
