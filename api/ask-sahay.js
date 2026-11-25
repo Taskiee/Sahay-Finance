@@ -7,7 +7,7 @@ function createHandler({env=process.env,fetchImpl=fetch}={}){
  return async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');
   const send=(status,data)=>{res.statusCode=status;res.end(JSON.stringify(data));};
-  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'unified-ask-sahay',conversation:true,modes:['unified'],unified:true,structured_trade:true,document_recovery:true});
+  if(req.method==='GET')return send(200,{enabled:enabled(),feature:'unified-ask-sahay',conversation:true,modes:['unified'],unified:true,structured_trade:true,document_recovery:true,invoice_assignment:{provider:env.SAHAY_INVOICE_PROVIDER||'groq',model:env.SAHAY_INVOICE_PROVIDER==='gemini'?(env.SAHAY_GEMINI_MODEL||'gemini-3.5-flash-lite'):'openai/gpt-oss-20b',configured:env.SAHAY_INVOICE_PROVIDER==='gemini'?Boolean(env.GEMINI_API_KEY):Boolean(env.GROQ_API_KEY)}});
   if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(405,{error:'Method not allowed.'});}
   const host=req.headers.host,origin=req.headers.origin;
   if(!host||!origin||!['https://'+host,'http://'+host].includes(origin)||!String(req.headers['content-type']||'').startsWith('application/json'))return send(403,{error:'Send requests from the Sahay website.'});

@@ -3,6 +3,7 @@ const {stateFrom,runTrade,routeTrade}=require('./transaction-state.cjs');
 const {languageInstruction}=require('./conversation-policy.cjs');
 const documentState=require('./document-state.cjs');
 const {providerError,groqFetch}=require('./provider-error.cjs');
+const {invoiceProvider,geminiInvoice}=require('./invoice-provider.cjs');
 const {parseInput,fingerprint,ambiguousDueDate}=require('./ai-sale-model.cjs');
 const {parseAttachment,attachmentAction,attachmentTool,attachmentMessages,prepareAttachment}=require('./assistant-attachments.cjs');
 const {assistantTool,plannerTool,assistantMessages,normalizeTask,interpretAssistant,mergeTask}=require('./assistant-core.cjs');
@@ -88,11 +89,17 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   if(!result&&!args&&input.attachment?.document_state?.document_count===1&&documentState.resumeQuestion(input.question)){const cached=prepareModelResult({action:fileAction,document_count:1,evidence:[]},input,snapshot,today);if(cached.proposal||documentState.postingDateReply(input.question))result=cached;}
   if(!args&&!result){
   const plannerMessages=input.attachment?attachmentMessages(input,snapshot,today,fileAction):assistantMessages(input,snapshot,today);if(input.attachment)plannerMessages[0].content+=' '+languageInstruction(input.replyLanguage);
+  if(input.attachment&&invoiceProvider(env).provider==='gemini'){
+   const extracted=await geminiInvoice({env,fetchImpl,messages:plannerMessages,tool,deadline});
+   args=extracted.args;input.extractionProvider=extracted.provider;input.extractionModel=extracted.model;
+  }else{
   const response=await groqFetch(fetchImpl,'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages:plannerMessages,tools:[tool],tool_choice:'required',parallel_tool_calls:false,temperature:0.1,reasoning_effort:'low',max_completion_tokens:input.attachment?5000:2400}),signal:AbortSignal.timeout(Math.max(1000,Math.min(25000,deadline-Date.now())))},{deadline,recovery,stage:'bookkeeping planner'});
   if(!response.ok)throw await providerError(response,'bookkeeping planner');
   const completion=await response.json(),choice=completion.choices?.[0],calls=choice?.message?.tool_calls;
   if(choice?.finish_reason==='length'||calls?.length!==1||calls[0].function?.name!==tool.function.name)throw new Error('The assistant could not prepare a supported response. No entry was posted.');
   try{args=JSON.parse(calls[0].function.arguments);}catch{throw new Error('The assistant response was incomplete. Please retry.');}
+  if(input.attachment){input.extractionProvider='groq';input.extractionModel='openai/gpt-oss-20b';}
+  }
   input.modelExtracted=true;
   }
   if(!result){
