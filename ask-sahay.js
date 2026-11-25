@@ -212,11 +212,7 @@ function renderSahayChat() {
   const picker = sahayPanel.querySelector("#sahay-files");
   sahayPanel.querySelector("#attach-sahay").addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => {
-    if (sahayChat.pending) return;
-    const files = [...picker.files];
-    const queued=queueSahayFiles(sahayChat.files,files);
-    sahayChat.files=queued.files; sahayChat.error=queued.error;
-    renderSahayChat();
+    addSahayAttachments([...picker.files]);
   });
   for (const button of sahayPanel.querySelectorAll("[data-remove-file]")) button.addEventListener("click", () => {
     sahayChat.files.splice(Number(button.dataset.removeFile), 1);
@@ -255,6 +251,31 @@ function renderSahayChat() {
 
 function updateSahaySend() {
   sahayPanel.querySelector("#send-sahay").disabled = sahayChat.pending || sahayChat.listening || (!sahayChat.draft.trim() && !sahayChat.files.length);
+}
+
+function addSahayAttachments(files){
+ if(sahayChat.pending)return;
+ const queued=queueSahayFiles(sahayChat.files,files);
+ sahayChat.files=queued.files;sahayChat.error=queued.error;renderSahayChat();
+}
+// Bind to the stable panel once; its children are replaced on every render.
+{
+ let depth=0;
+ const fileDrag=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
+ const clear=()=>{depth=0;sahayPanel.classList.remove('sahay-drop-active');};
+ sahayPanel.addEventListener('dragenter',event=>{if(!fileDrag(event))return;event.preventDefault();if(!sahayChat.pending){depth++;sahayPanel.classList.add('sahay-drop-active');}});
+ sahayPanel.addEventListener('dragover',event=>{if(!fileDrag(event))return;event.preventDefault();event.dataTransfer.dropEffect=sahayChat.pending?'none':'copy';});
+ sahayPanel.addEventListener('dragleave',event=>{if(!fileDrag(event))return;if(--depth<=0)clear();});
+ sahayPanel.addEventListener('drop',event=>{
+  if(!fileDrag(event))return;event.preventDefault();event.stopPropagation();clear();
+  if(sahayChat.pending)return;
+  const items=Array.from(event.dataTransfer.items||[]),folders=items.some(item=>item.webkitGetAsEntry?.()?.isDirectory);
+  addSahayAttachments(Array.from(event.dataTransfer.files||[]));
+  if(folders){sahayChat.error=[sahayChat.error,'Drop individual files rather than folders.'].filter(Boolean).join(' ');renderSahayChat();}
+ });
+ // A misplaced file drop must not navigate the signed-in app away to the file.
+ for(const name of ['dragover','drop'])document.addEventListener(name,event=>{if(!sahayPanel.hidden&&fileDrag(event)){event.preventDefault();if(name==='drop')clear();}});
+ document.addEventListener('dragend',clear);window.addEventListener('blur',clear);
 }
 
 function focusSahayDraft() {

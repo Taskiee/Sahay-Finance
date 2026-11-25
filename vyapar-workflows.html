@@ -101,6 +101,7 @@
     .app-content { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
     #sahay-chat { width: clamp(265px, 26vw, 380px); min-width: 0; height: calc(100dvh - 110px); min-height: min(500px, calc(100dvh - 110px)); background: #fff; border-left: 1px solid #dce3ec; padding: 0; align-self: start; position: sticky; top: 10px; display: flex; flex-direction: column; color: #243149; }
     #sahay-chat[hidden] { display: none; }
+    #sahay-chat.sahay-drop-active::after { content:'Drop files to attach'; position:absolute; inset:8px; z-index:20; display:grid; place-items:center; border:2px dashed #c91f49; border-radius:16px; background:#fff4f8ed; color:#9f153a; font-size:18px; font-weight:600; pointer-events:none; }
     .chat-heading { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 10px; flex-shrink: 0; }
     .chat-heading-title { display: flex; gap: 9px; align-items: center; }
     .chat-brand-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 9px; background: #fbeaf0; color: #c91f49; font-size: 21px; }
