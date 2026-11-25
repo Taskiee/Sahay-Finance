@@ -1,0 +1,21 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fixture=require('./attachment-fixture.cjs');
+const {parseAttachment,prepareAttachment}=require('../assistant-attachments.cjs'),{interpretAssistant}=require('../assistant-core.cjs'),{runConversation}=require('../conversation-engine.cjs');
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const entity='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',request='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+test('missing supplier consent and post-approval document resume never re-enter Groq',async()=>{
+ const f=fixture(today);f.snapshot.parties=f.snapshot.parties.filter(p=>p.kind!=='supplier');
+ const first=prepareAttachment(f.args,{question:f.question,reviewFlow:true,attachment:{...parseAttachment({...f.attachment,facts_from_source:true},f.question),entity}},f.snapshot,today,interpretAssistant);
+ const calls=[],rpc=async(n,p)=>{calls.push(n);if(n==='sahay_assistant_capabilities')return{version:9,can_write:true};if(n==='sahay_finance_snapshot')return f.snapshot;if(n==='sahay_attachment_status')return{posted:false};if(n==='sahay_conversation_request')return p.p_action==='begin'?{claim:'claim'}:p.p_result;throw Error('Unexpected write '+n);};
+ const h={rpc,env:{},fetchImpl:async()=>{throw Error('Unexpected Groq call');}};
+ let source={...f.attachment,instructions:[f.question],facts_from_source:true,document_state:first.document_state,proposed_action:'purchase'};
+ const body={entity,request,mode:'unified',invoice_review_flow:1,conversation_version:1};
+ const pending=await runConversation({...body,question:'Proceed with reviewed invoice details for this purchase.',invoice_review_submit:true,invoice_review_edits:{},attachment_context:source},h);
+ assert.equal(pending.document_state.pending_master.name,'Heera Stores');assert.equal(pending.proposal,undefined);
+ source={...source,document_state:pending.document_state};
+ const master=await runConversation({...body,question:'Create new',attachment_context:source},h);
+ assert.equal(master.proposal.kind,'create_party');assert.equal(master.proposal.name,'Heera Stores');assert.equal(master.proposal.party_kind,'supplier');assert.equal(master.continuation_task.lines[0].price_inr,'60');
+ f.snapshot.parties.push({id:'supplier',kind:'supplier',name:'Heera Stores'});
+ source={...source,document_state:master.document_state};
+ const resumed=await runConversation({...body,question:'Continue my pending purchase using the confirmed master record. Keep the previously supplied details and clarify anything still missing.',attachment_context:source},h);
+ assert.equal(resumed.proposal.kind,'attachment_entry');assert.equal(resumed.proposal.entry.party_id,'supplier');assert.equal(resumed.proposal.source.total,12000);assert.ok(!calls.includes('sahay_ai_action'));
+});

@@ -79,7 +79,7 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
   else if(input.attachment&&!fileAction)result={text:'Nothing has been posted. Is this a sale, purchase, expense, customer collection or supplier payment? Please state one action for this document.',links:[],attachment_pending:true};
   else {
   const tool=input.attachment?attachmentTool(assistantTool):plannerTool(input);
-  if(input.attachment?.document_state?.pending_master&&(consent(input.question)||input.attachment.document_state.pending_master.awaiting_unit)){
+  if(!result&&input.attachment?.document_state?.pending_master&&(consent(input.question)||/^(?:no|do not create|don't create|use existing)[.! ]*$/i.test(input.question.trim())||input.attachment.document_state.pending_master.awaiting_unit)){
    const pending=input.attachment.document_state.pending_master,label=pending.awaiting_unit?unitReply(input.question):null;
    const cachedArgs={action:fileAction,document_count:1,evidence:[]};
    if(label){cachedArgs.lines=[];while(cachedArgs.lines.length<=(pending.line||0))cachedArgs.lines.push({});cachedArgs.lines[pending.line||0].unit_label=label;cachedArgs.evidence.push({field:'lines.'+(pending.line||0)+'.unit_label',origin:'user',section:'user',quote:label});}

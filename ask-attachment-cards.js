@@ -9,6 +9,7 @@ async function sahayAttachmentPayload(doc){
  return {name:doc.name,sha256:doc.sha256,sections:doc.sections,partial:false,ocr:!!doc.ocr,instructions:[]};
 }
 function sahayAttachmentCard(turn,index){
+ if(turn.answer.document_state?.pending_master&&!turn.answer.draft&&!turn.answer.extraction_review)return sahaySourceMasterCard(turn,index);
  if(turn.answer.extraction_review)return sahayExtractionReviewCard(turn,index);
  const r=turn.answer.draft?.review;if(r?.kind!=='attachment_entry')return null;const result=turn.result||turn.answer.result,saved=turn.invoice_id||turn.answer.invoice_id;
  if(saved)return '<div class="chat-sale-card chat-sale-saved"><strong>✓ Attachment entry saved</strong><p>'+escape(result?.text||'Saved.')+'</p><p>'+buttonLink(result?.route||'reports/All%20Transactions',result?.label||'Open saved entry')+'</p></div>';
@@ -41,6 +42,15 @@ function sahayExtractionReviewCard(turn,index){
  return '<section class="chat-sale-card" data-invoice-review="'+index+'"><h3>Review extracted invoice</h3><p>'+escape(r.name)+' · '+escape(r.action)+'</p><p>Step 1 of 2 · Check the extracted details. No entry or posting has been created.</p>'+controls+'<details><summary>Source excerpts</summary>'+dashboardTable(['Field','Source','Excerpt'],r.fields.map(f=>[escape(sahayAttachmentFieldLabel(f.field)),escape(f.reference),escape(f.quote)]))+'</details>'+sahayExtractionDiagnosticsHTML(r)+(original!==r.today?'<p>The document date is '+escape(original||'not verified')+'. Historical posting from files is currently unsupported; the original date remains with the saved source.</p><label><input type="checkbox" data-invoice-today '+(turn.reviewToday?'checked ':'')+(disabled?'disabled':'')+'> I choose posting today ('+escape(r.today)+') while retaining the original document date.</label>':'<p>Posting date · '+escape(r.today)+'</p>')+'<p role="status">'+escape(turn.reviewError||'Correct any missing details above. Validation follows; saving requires a separate confirmation.')+'</p><button type="button" class="primary" data-invoice-proceed="'+index+'" '+(disabled?'disabled':'')+'>'+(turn.reviewBusy?'Validating…':({sale:'Confirm Sale Invoice',purchase:'Confirm Purchase Bill',expense:'Confirm Expense',receipt:'Confirm Collection',payment:'Confirm Supplier Payment'}[r.action]||'Confirm Entry'))+'</button></section>';
 }
 function wireSahayExtractionReviews(){
+ for(const button of sahayPanel.querySelectorAll('[data-source-master]'))button.addEventListener('click',async()=>{
+  const turn=sahayChat.turns[Number(button.dataset.sourceMaster)],pending=turn?.answer.document_state?.pending_master;
+  if(!pending||sahayChat.pending||sahayChat.listening)return;
+  if(sahayChat.attachmentContext?.sha256!==turn.answer.document_state.sha256){turn.masterError='This source is no longer active. Review the current file first.';renderSahayChat();return;}
+  if(sahayChat.draft.trim()||sahayChat.files.length){turn.masterError='Send or clear the current draft before continuing.';renderSahayChat();return;}
+  sahayChat.draft=button.dataset.sourceMasterChoice==='existing'?'Use existing':'Create new';await sendSahayQuestion();
+  if(sahayChat.error)turn.masterError=sahayChat.error;else turn.masterHandled=true;renderSahayChat();
+ });
+
  for(const section of sahayPanel.querySelectorAll('[data-invoice-review]')){
   const index=Number(section.dataset.invoiceReview),turn=sahayChat.turns[index];
   for(const input of section.querySelectorAll('[data-invoice-field]:not([readonly])')){input.addEventListener('input',()=>{turn.reviewEdits||={};turn.reviewEdits[input.dataset.invoiceField]=input.value;});input.addEventListener('blur',()=>{if(!input.value.trim())return;const parsed=sahayInvoiceInputs.field(input.dataset.invoiceField,input.value,turn.answer.extraction_review.today);const note=section.querySelector('[data-invoice-field-error="'+input.dataset.invoiceField+'"]');if(parsed.error){if(note){note.textContent=parsed.error;note.style.color='#b4123c';}input.setAttribute('aria-invalid','true');}else{const changed=input.value!==parsed.value;input.value=parsed.value;turn.reviewEdits||={};turn.reviewEdits[input.dataset.invoiceField]=parsed.value;input.removeAttribute('aria-invalid');if(changed&&note){note.textContent='Interpreted as '+parsed.value;note.style.color='';}}});}
@@ -71,7 +81,7 @@ function wireSahayExtractionReviews(){
    const normalQuestion=question.trim();const before=sahayChat.turns.length;
    turn.reviewBusy=true;turn.reviewError='Validating the reviewed details. Nothing is being posted yet.';
    sahayChat.invoiceReviewSubmission={question:normalQuestion,edits,sha256:r.sha256};sahayChat.draft=normalQuestion;
-   try{await sendSahayQuestion();if(sahayChat.error){turn.reviewError=sahayChat.error;}else if(sahayChat.turns.length>before){turn.reviewProceeded=true;sahayPanel.querySelector('.chat-turn:last-child')?.scrollIntoView({block:'start'});}else turn.reviewError='Validation did not complete. Your details are kept; please retry.';}catch(error){turn.reviewError=error.message||'Validation failed. Your details are kept; please retry.';}finally{turn.reviewBusy=false;renderSahayChat();}
+   try{await sendSahayQuestion();if(sahayChat.error){turn.reviewError=sahayChat.error;}else if(sahayChat.turns.length>before){turn.reviewProceeded=true;turn.reviewError='Validation finished. See the latest response below for approval or required corrections.';sahayPanel.querySelector('.chat-turn:last-child')?.scrollIntoView({block:'start'});}else turn.reviewError='Validation did not complete. Your details are kept; please retry.';}catch(error){turn.reviewError=error.message||'Validation failed. Your details are kept; please retry.';}finally{turn.reviewBusy=false;renderSahayChat();}
 
   });
  }
@@ -83,4 +93,10 @@ function sahayExtractionDiagnosticsHTML(review){
  const block=text=>'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#f3f5f8;padding:10px">'+escape(text)+'</pre>';
  const text=source?.sections?.map(s=>s.reference+'\n'+s.text).join('\n\n');
  return '<details class="chat-extraction-diagnostics"><summary>Extraction diagnostics: PDF text → Groq → validation</summary><p>Read-only troubleshooting. This does not approve or post anything. Values below are from this extraction attempt, not a fresh model call.</p><h4>1. Text extracted in your browser</h4>'+block(text||'Source text is no longer available in this conversation.')+'<h4>2. Structured response</h4><p>'+escape(d.origin)+'</p>'+block(JSON.stringify({fields:d.fields,evidence:d.evidence},null,2))+'<h4>3. Application field checks</h4>'+dashboardTable(['Field','Result','Value checked','Reason'],d.validation.map(row=>[escape(sahayAttachmentFieldLabel(row.field)),escape(row.status),escape(String(row.value??'')),escape(row.reason)]))+'<p>Accepted means the excerpt verifies that field; it does not mean the full entry is valid or posted. Omitted fields, evidence rejection and later accounting restrictions are different checks. No API keys or provider configuration are included.</p></details>';
+}
+
+function sahaySourceMasterCard(turn,index){
+ const p=turn.answer.document_state.pending_master,label=p.kind==='item'?'Item':p.party_kind==='supplier'?'Supplier':'Customer';
+ const disabled=turn.masterHandled||turn.sourceReplaced||sahayChat.pending||liveWorkspace?.role==='Accountant';
+ return '<section class="chat-sale-card"><h3>Missing '+escape(label.toLowerCase())+'</h3><p>'+escape(p.name)+'</p><p>The document is retained. Creating this master needs its own review and approval; it does not post the purchase or sale.</p><p role="status">'+escape(turn.masterError||(p.awaiting_unit?'Please supply the item unit in the message box.':'Choose how to continue.'))+'</p>'+(p.awaiting_unit?'':'<button type="button" class="primary" data-source-master="'+index+'" '+(disabled?'disabled ':'')+'>Prepare '+label+'</button> <button type="button" data-source-master="'+index+'" data-source-master-choice="existing" '+(disabled?'disabled ':'')+'>Choose existing '+label.toLowerCase()+'</button>')+'</section>';
 }
