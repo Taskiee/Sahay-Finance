@@ -5,15 +5,6 @@ const {runAssistant}=require('../assistant-engine.cjs'),fixture=require('./attac
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const env={SAHAY_INVOICE_PROVIDER:'gemini',GEMINI_API_KEY:'secret-test',GROQ_API_KEY:'groq-test'};
 const reply=args=>new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(args)}]}}]}));
-test('schema rejection diagnostics retain known parameter paths and never echo arbitrary provider input',async()=>{
- const {schemaDiagnostic}=require('../invoice-provider.cjs');
- assert.deepEqual(schemaDiagnostic({error:{message:'The response schema is too complex for serving.'}}),{detail:'schema_complexity',parameters:[]});
- const data={error:{message:'Invalid JSON payload. Unknown name "PRIVATE CUSTOMER" at "generation_config.response_json_schema": SECRET API KEY',details:[{fieldViolations:[{field:'generation_config.response_json_schema.properties.payment_terms.enum[4]',description:'PRIVATE INVOICE'},{field:'PRIVATE_CUSTOMER'}]}]}};
- const d=schemaDiagnostic(data);assert.equal(d.detail,'unsupported_parameter');assert.deepEqual(d.parameters,['generation_config.response_json_schema.properties.payment_terms.enum[4]','generation_config.response_json_schema']);assert.ok(!JSON.stringify(d).includes('PRIVATE'));
- const logs=[],old=console.error;console.error=s=>logs.push(s);
- try{await assert.rejects(geminiInvoice({env,tool:attachmentTool(assistantTool),messages:[],deadline:Date.now()+30000,fetchImpl:async()=>new Response(JSON.stringify(data),{status:400})}),e=>e.message.includes('unsupported_parameter')&&e.message.includes('payment_terms.enum[4]')&&!e.message.includes('PRIVATE')&&!e.message.includes('SECRET'));}finally{console.error=old;}
- assert.ok(!logs.join('').includes('PRIVATE'));assert.ok(!logs.join('').includes('SECRET'));
-});
 test('Gemini transport removes unsupported null enums and lengths while preserving local source schema',()=>{
  const {geminiSchema,rejection}=require('../invoice-provider.cjs'),original=attachmentTool(assistantTool).function.parameters,schema=geminiSchema(original);
  assert.deepEqual(schema.properties.payment_terms.enum,['credit','cash','bank','partial']);assert.ok(schema.properties.payment_terms.type.includes('null'));

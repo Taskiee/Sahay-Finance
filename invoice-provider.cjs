@@ -38,18 +38,6 @@ function rejection(data){
  if(/schema|enum|generation_config|generationConfig|response.*format|Unknown name|Invalid JSON payload/i.test(message))return 'request_schema';
  return 'unclassified';
 }
-function schemaDiagnostic(data){
- // Provider errors can echo input. Export only fixed explanations and paths
- // composed entirely of known request/schema keys, never raw descriptions.
- const error=data?.error||{},message=String(error.message||'');
- const detail=/too (?:many states|complex)|complexity|state (?:limit|space)|nesting (?:depth|limit)|too many (?:nested|optional|properties)/i.test(message)?'schema_complexity':/Unknown name|unknown field|unrecognized field/i.test(message)?'unsupported_parameter':/enum/i.test(message)?'enum_constraint':/type|nullable/i.test(message)?'field_type':/schema/i.test(message)?'schema_validation':'unspecified';
- const keys=new Set(['generation_config','generationConfig','response_json_schema','responseJsonSchema','response_schema','responseSchema','response_format','responseFormat','response_mime_type','responseMimeType','system_instruction','systemInstruction','contents','parts','text','schema','mime_type','mimeType','temperature','max_output_tokens','maxOutputTokens','properties','items','required','type','enum','additionalProperties','additional_properties','maxItems','max_items','maxLength','max_length','action','party_name','lines','due_date','payment_terms','amount_inr','account_name','category_name','document_reference','note','direction_uncertain','document_count','document_number','document_date','document_total_inr','currency','tax_inr','evidence','field','origin','section','quote','item_name','unit_label','units','price_inr','position','source_reference']);
- const safePath=value=>{if(typeof value!=='string'||value.length>240||!/^[A-Za-z_][A-Za-z0-9_.\[\]]*$/.test(value))return null;const segments=value.replace(/\[(\d+)\]/g,'.$1').split('.');return segments.every(s=>keys.has(s)||/^\d{1,3}$/.test(s))?value:null;};
- const paths=[];
- for(const entry of (Array.isArray(error.details)?error.details:[]))for(const violation of (Array.isArray(entry.fieldViolations)?entry.fieldViolations:[])){const p=safePath(violation.field);if(p)paths.push(p);}
- for(const m of message.matchAll(/(?:at|for|field)\s+["']([^"']+)["']/gi)){const p=safePath(m[1]);if(p)paths.push(p);}
- return {detail,parameters:[...new Set(paths)].slice(0,4)};
-}
 async function geminiInvoice({env,fetchImpl,messages,tool,deadline}){
  const {model}=invoiceProvider(env);
  if(!env.GEMINI_API_KEY)throw Error('Gemini invoice assignment is selected, but GEMINI_API_KEY is missing. Keep the draft and ask the owner to configure it.');
@@ -59,10 +47,9 @@ async function geminiInvoice({env,fetchImpl,messages,tool,deadline}){
  if(!response.ok){
   // Never expose provider messages, source text or keys, and never silently switch providers.
   let data;try{data=await response.json();}catch{}
-  const category=rejection(data),id=require('node:crypto').randomUUID(),diagnostic=category==='request_schema'?schemaDiagnostic(data):null;
-  console.error(JSON.stringify({service:'gemini',stage:'invoice field assignment',status:response.status,category,id,model,...(diagnostic?{diagnostic}:{})}));
-  const context=diagnostic?', detail '+diagnostic.detail+(diagnostic.parameters.length?', parameter '+diagnostic.parameters.join('; '):''):'';
-  const error=Error('Gemini invoice assignment '+(response.status===429?'reached its rate/quota limit':response.status===401||response.status===403?'authentication/access failed':'request failed')+' (HTTP '+response.status+', reason '+category+context+', reference '+id+'). Your draft is kept for retry. Nothing has been posted.');error.status=response.status===429?429:502;throw error;
+  const category=rejection(data),id=require('node:crypto').randomUUID();
+  console.error(JSON.stringify({service:'gemini',stage:'invoice field assignment',status:response.status,category,id,model}));
+  const error=Error('Gemini invoice assignment '+(response.status===429?'reached its rate/quota limit':response.status===401||response.status===403?'authentication/access failed':'request failed')+' (HTTP '+response.status+', reason '+category+', reference '+id+'). Your draft is kept for retry. Nothing has been posted.');error.status=response.status===429?429:502;throw error;
  }
  const data=await response.json(),candidate=data.candidates?.[0];
  if(data.promptFeedback?.blockReason||data.candidates?.length!==1||candidate?.finishReason!=='STOP')throw Error('Gemini could not complete the invoice extraction. Your draft is kept; nothing has been posted.');
@@ -74,4 +61,4 @@ async function geminiInvoice({env,fetchImpl,messages,tool,deadline}){
  validate(args,tool.function.parameters);
  return {args,provider:'gemini',model};
 }
-module.exports={invoiceProvider,geminiInvoice,geminiSchema,rejection,schemaDiagnostic};
+module.exports={invoiceProvider,geminiInvoice,geminiSchema,rejection};
