@@ -19,6 +19,6 @@
   }
   if(!iso||!Number.isFinite(Date.parse(iso+'T00:00:00Z'))||new Date(iso+'T00:00:00Z').toISOString().slice(0,10)!==iso)return {error:'Enter a clear date with year, or today / tomorrow / yesterday. Ambiguous phrases need an exact date.'};return {value:iso};
  }
- function field(key,value,today){if(key==='due_date')return date(value,today);if(/(?:price_inr|amount_inr)$/.test(key))return amount(value);if(/\.units$/.test(key)){const a=amount(value);return !a.error&&Number.isSafeInteger(Number(a.value))&&Number(a.value)<=1000000?{value:String(Number(a.value))}:{error:'Enter a positive whole quantity.'};}return {value:String(value).trim()};}
+ function field(key,value,today){if(['due_date','document_date'].includes(key))return date(value,today);if(key==='currency')return /^(?:inr|rs\.?|rupees|₹)$/i.test(String(value).trim())?{value:'INR'}:{error:'Only INR is supported.'};if(key==='tax_inr')return /^(?:0(?:\.0{1,2})?|zero|no tax|tax[- ]free)$/i.test(String(value).trim())?{value:'0'}:{error:'Only explicitly confirmed zero tax is supported.'};if(/(?:price_inr|amount_inr)$/.test(key))return amount(value);if(/\.units$/.test(key)){const a=amount(value);return !a.error&&Number.isSafeInteger(Number(a.value))&&Number(a.value)<=1000000?{value:String(Number(a.value))}:{error:'Enter a positive whole quantity.'};}return {value:String(value).trim()};}
  const api={amount,date,field};if(typeof module!=='undefined')module.exports=api;root.sahayInvoiceInputs=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

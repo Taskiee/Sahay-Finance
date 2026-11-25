@@ -374,7 +374,7 @@ async function sendSahayQuestion() {
     if(sahayChat.mode==='bookkeeping'&&!sahayChat.bookkeepingOrigin&&!answer.cancel)sahayChat.bookkeepingOrigin=question;
     if(answer.cancel){sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;sahayChat.activeDraft=null;}
     if(answer.draft&&!answer.invoice_id)sahayChat.activeDraft=answer.draft.request_id;
-    sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled });
+    sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled,...(answer.extraction_review&&sahayChat.attachmentContext?{sourceContext:structuredClone(sahayChat.attachmentContext)}:{}) });
     sahayChat.draft = "";
     sahayChat.files = [];
   } catch (error) {

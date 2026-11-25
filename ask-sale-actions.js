@@ -42,7 +42,7 @@ function wireSahayAI(){
  if(typeof wireSahayExtractionReviews==='function')wireSahayExtractionReviews();
  for(const input of sahayPanel.querySelectorAll('[data-attachment-check]'))input.addEventListener('change',()=>{const turn=sahayChat.turns[Number(input.dataset.attachmentCheck)];if(turn&&!turn.saleBusy&&!sahayChat.pending){turn.attachmentChecked=input.checked;renderSahayChat();}});
  for(const button of sahayPanel.querySelectorAll('[data-ai-sale]'))button.addEventListener('click',async()=>{
-  const turn=sahayChat.turns[Number(button.dataset.aiTurn)],entity=liveWorkspace;if(sahayChat.mode==='ask'||!turn||turn.cancelled||turn.sourceReplaced||turn.saleBusy||sahayChat.pending||turn.invoice_id||!entity)return;
+  const turn=sahayChat.turns[Number(button.dataset.aiTurn)],entity=liveWorkspace;if(sahayChat.mode==='ask'||!turn||turn.cancelled||turn.sourceReplaced||turn.reviewEditing||turn.saleBusy||sahayChat.pending||turn.invoice_id||!entity)return;
   let continueTrade=null;const attachment=turn.answer.draft?.review.kind==='attachment_entry';if(attachment&&button.dataset.aiSale==='confirm'&&!turn.attachmentChecked)return;
   const action=attachment&&button.dataset.aiSale==='confirm'?'confirm_attachment':button.dataset.aiSale;turn.saleBusy=true;turn.saleError=['confirm','confirm_attachment'].includes(action)?'Saving transaction…':'Refreshing source data…';renderSahayChat();
   try{

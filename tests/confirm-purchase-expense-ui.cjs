@@ -47,7 +47,7 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
    }catch(e){return route.fulfill({status:400,json:{error:e.message}});}
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/vyapar-workflows.html');
-  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(){throw Error('No approval or posting expected');}};},snapshot);
+  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(){throw Error('No approval or posting expected');}};setSahayChatContext('home');},snapshot);
   await page.locator('#ask-sahay').click();
   async function ask(q){const n=await page.evaluate(()=>sahayChat.turns.length);await page.locator('[name=question]').fill(q);await page.locator('#send-sahay').click();await page.waitForFunction(n=>!sahayChat.pending&&(sahayChat.turns.length>n||!!sahayChat.error),n);assert.equal(await page.evaluate(()=>sahayChat.error),'');}
   async function upload(s){
@@ -75,6 +75,32 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
    assert.equal(extractions,firstCalls);
    assert.equal(await page.getByRole('button',{name:'Confirm & Post '+label,exact:true}).isDisabled(),true);
    assert.equal(await page.evaluate(()=>sahayChat.turns.at(-1).answer.draft.review.source.total),Number(sample.total)*100);
+   if(sample.action==='expense'){
+    const review=page.locator('[data-invoice-review]').last();
+    assert.equal(await review.locator('[data-invoice-field="category_name"]').getAttribute('readonly'),'');
+    await page.evaluate(()=>{sahayChat.attachmentContext=null;renderSahayChat();});
+    await page.getByRole('button',{name:'Edit details',exact:true}).click();
+    assert.equal(await review.locator('[data-invoice-field="category_name"]').getAttribute('readonly'),null);
+    assert.equal(await review.locator('[data-invoice-field="account_name"]').getAttribute('readonly'),null);
+    assert.equal(await review.locator('[data-invoice-field="amount_inr"]').getAttribute('readonly'),null);
+    assert.equal(await page.getByRole('button',{name:'Confirm & Post Expense',exact:true}).count(),0);
+    await review.locator('[data-invoice-field="category_name"]').fill('Office Rent');
+    await page.getByRole('button',{name:'Restore default view',exact:true}).click();
+    assert.equal(await review.locator('[data-invoice-field="category_name"]').inputValue(),'Office Rent');
+    await review.locator('[data-invoice-field="category_name"]').fill('Rent');
+    // Reproduce blank mandatory source fields and ensure owner confirmation is editable.
+    await page.evaluate(()=>{const t=sahayChat.turns.findLast(t=>t.answer.extraction_review);t.answer.extraction_review.fields=t.answer.extraction_review.fields.filter(f=>!['document_date','currency','tax_inr'].includes(f.field));t.answer.document_state.facts=t.answer.document_state.facts.filter(f=>!['document_date','currency','tax_inr'].includes(f.field));renderSahayChat();});
+    for(const key of ['document_date','currency','tax_inr'])assert.equal(await review.locator('[data-invoice-field="'+key+'"]').getAttribute('readonly'),null);
+    await review.locator('[data-invoice-field="document_date"]').fill('24 November 2026');
+    await review.locator('[data-invoice-field="currency"]').fill('inr');
+    await review.locator('[data-invoice-field="tax_inr"]').fill('zero');
+    await review.locator('[data-invoice-field="tax_inr"]').blur();
+    assert.equal(await review.locator('[data-invoice-field="tax_inr"]').inputValue(),'0');
+    await page.getByRole('button',{name:'Confirm Expense',exact:true}).click();
+    await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();
+    assert.equal(extractions,firstCalls);
+   }
+
   }
   assert.ok(!calls.some(c=>c.name==='sahay_ai_action'));
   console.log('Purchase/expense form browser passed: actual PDFs, type-specific fields/actions, number-word expense amount, explicit original-date handling, validation without re-extraction, separately gated posting approval.');

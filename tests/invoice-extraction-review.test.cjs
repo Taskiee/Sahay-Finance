@@ -22,3 +22,17 @@ test('server normalises authorised natural amount/date corrections before creati
  const r=await runAssistant({entity,request,question:q,invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{'lines.0.price_inr':'sixty rupees',due_date:'30 November 2099'},attachment:{...f.attachment,instructions:[f.question],facts_from_source:true,document_state:first.document_state}},h);
  assert.equal(r.proposal.entry.lines[0].price,6000);assert.equal(r.proposal.entry.due_date,'2099-11-30');assert.ok(!h.calls.some(c=>c.n==='sahay_ai_action'));
 });
+test('missing required source date, currency and tax can be supplied explicitly without another extraction',async()=>{
+ const f=fixture(today);f.attachment.sections[0].text=f.attachment.sections[0].text.replace('Tax 0','Tax not specified');
+ for(const key of ['document_date','currency','tax_inr']){f.args[key]=null;f.args.evidence=f.args.evidence.filter(e=>e.field!==key);}
+ const h=harness(f),first=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);
+ for(const key of ['document_date','currency','tax_inr'])assert.ok(!first.extraction_review.fields.some(f=>f.field===key));
+ h.fetchImpl=async()=>{throw Error('Unexpected re-extraction');};
+ const edits={document_date:'today',currency:'inr',tax_inr:'no tax'},q='Proceed with reviewed invoice details for this purchase. Post today.\n'+Object.entries(edits).map(([k,v])=>k+' = '+v).join('\n');
+ const r=await runAssistant({entity,request,question:q,invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:edits,attachment:{...f.attachment,instructions:[f.question],facts_from_source:true,document_state:first.document_state}},h);
+ assert.equal(r.proposal.kind,'attachment_entry');assert.equal(r.proposal.source.document_date,today);assert.equal(r.proposal.source.currency,'INR');assert.ok(r.proposal.source.evidence.some(e=>e.field==='tax_inr'&&e.origin==='user'));
+});
+test('verified source details cannot be overwritten by an extraction form correction',async()=>{
+ const f=fixture(today),h=harness(f),first=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);
+ await assert.rejects(runAssistant({entity,request,question:'Proceed.\ndocument_date = yesterday',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{document_date:'yesterday'},attachment:{...f.attachment,facts_from_source:true,document_state:first.document_state}},h),/already verified/);
+});

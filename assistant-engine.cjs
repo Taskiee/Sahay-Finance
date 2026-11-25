@@ -62,7 +62,8 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
    if(typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>45)throw Error('Invalid invoice corrections.');
    const amended={action:fileAction,document_count:1,evidence:[]};
    for(const [field,value] of Object.entries(edits)){
-    if(!/^(?:party_name|payment_terms|due_date|account_name|category_name|amount_inr|lines\.[0-9]\.(?:item_name|units|price_inr|unit_label))$/.test(field)||typeof value!=='string'||value.length>120||!value.trim())throw Error('Invalid invoice correction.');
+    if(!/^(?:document_date|currency|tax_inr|party_name|payment_terms|due_date|account_name|category_name|amount_inr|lines\.[0-9]\.(?:item_name|units|price_inr|unit_label))$/.test(field)||typeof value!=='string'||value.length>120||!value.trim())throw Error('Invalid invoice correction.');
+    if(['document_date','currency','tax_inr'].includes(field)&&input.attachment.document_state?.facts?.some(f=>f.field===field))throw Error('This source detail is already verified. Use a corrected source document.');
     const quote=field+' = '+value;if(!input.question.includes(quote))throw Error('Invoice corrections need matching owner instructions.');
     const parsedValue=require('./invoice-inputs.js').field(field,value,today);if(parsedValue.error)throw Error(field+': '+parsedValue.error);
     const normalValue=parsedValue.value;
