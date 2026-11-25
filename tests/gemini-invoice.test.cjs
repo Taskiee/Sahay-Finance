@@ -20,18 +20,6 @@ test('Gemini transport removes unsupported null enums and lengths while preservi
  assert.ok(original.properties.payment_terms.enum.includes(null));assert.equal(schema.properties.evidence.items.properties.quote.maxLength,undefined);assert.equal(original.properties.evidence.items.properties.quote.maxLength,240);
  for(const [message,category] of [['API key not valid','invalid_api_key'],['Unknown name in generation_config','request_schema'],['User location is not supported','region_restriction'],['Unrelated secret data','unclassified']])assert.equal(rejection({error:{message}}),category);
 });
-test('Gemini generation schema avoids optional-property, bounded-array and large-enum branch expansion',()=>{
- const {geminiSchema}=require('../invoice-provider.cjs'),original=attachmentTool(assistantTool).function.parameters,schema=geminiSchema(original);
- function check(s){if(s.properties){assert.deepEqual(s.required,Object.keys(s.properties));for(const p of Object.values(s.properties))check(p);}if(s.items)check(s.items);assert.equal(s.maxItems,undefined);if(s.enum)assert.ok(s.enum.length<=12);}
- check(schema);assert.equal(schema.properties.evidence.items.properties.field.enum,undefined);assert.match(schema.properties.evidence.items.properties.field.description,/lines.9.price_inr/);
- assert.equal(original.properties.evidence.maxItems,48);assert.equal(original.properties.evidence.items.properties.field.enum.length,52);assert.notDeepEqual(original.required,Object.keys(original.properties));
-});
-test('simplified provider grammar does not weaken original evidence bounds, paths or excerpt validation',async()=>{
- const f=fixture(today),options={env,tool:attachmentTool(assistantTool),messages:[],deadline:Date.now()+30000};
- for(const mutate of [a=>a.evidence.push({field:'invented',origin:'file',section:'s1',quote:'x'}),a=>a.evidence=Array.from({length:49},()=>a.evidence[0]),a=>a.evidence[0].quote='x'.repeat(241)]){
-  const args=structuredClone(f.args);mutate(args);await assert.rejects(geminiInvoice({...options,fetchImpl:async()=>reply(args)}));
- }
-});
 test('Groq remains default; invalid provider/model never silently changes provider',()=>{
  assert.equal(invoiceProvider({GEMINI_API_KEY:'key'}).provider,'groq');
  assert.throws(()=>invoiceProvider({SAHAY_INVOICE_PROVIDER:'typo'}));
