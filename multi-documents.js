@@ -35,7 +35,7 @@ async function renderMultiDocuments(route, mode, key) {
   if (mode !== 'new') {
     const grouped = new Set(snapshot.bundle_lines.map(l => l.posting_id));
     const records = [...snapshot.bundles.filter(b=>b.kind===definition.kind).map(b=>({...b,rows:children(b.id)})),...snapshot.postings.filter(p=>p.kind===definition.kind&&!grouped.has(p.id)).map(p=>({...p,rows:[p]}))];
-    workspace.innerHTML = pageTitle(definition.title,buttonLink(route+'/new','+ '+definition.action,true))+'<div class="panel"><label>Search party or reference<input id="document-search" type="search"></label></div><div class="panel" id="document-list"></div>';
+    workspace.innerHTML = pageTitle(definition.title,buttonLink(route+'/new','+ '+definition.action,true))+'<div class="panel document-filters"><label>Search party or reference<input id="document-search" type="search"></label></div><div class="panel" id="document-list"></div>';
     const draw = () => { const term=workspace.querySelector('#document-search').value.trim().toLowerCase();
       workspace.querySelector('#document-list').innerHTML = dashboardTable(['Reference','Party','Items','Original total','Outstanding'],records.filter(b=>(partyName(b.party_id)+b.id).toLowerCase().includes(term)).map(b=>[buttonLink(route+'/view/'+b.id,b.id.slice(0,8)),escape(partyName(b.party_id)),b.rows.length,booksMoney(total(b.rows)),booksMoney(outstanding(b.rows))])); };
     workspace.querySelector('#document-search').oninput=draw; draw(); return;

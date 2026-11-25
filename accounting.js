@@ -107,6 +107,11 @@ async function renderBooks(container, route, entity, config = {}) {
       <button class="primary">Post transaction</button><p class="error" role="alert"></p></form>` +
       history(postings.filter(row => kindsShown.includes(row.kind)));
   }
+  if(route==='items') {
+    container.querySelector('h2').outerHTML=pageTitle('Items');
+    container.querySelector('#books-form').classList.add('panel','items-master-form');
+    const list=container.querySelector('.books-scroll');if(list)list.classList.add('panel','items-table');else{const empty=container.querySelector('#books-form').nextElementSibling;if(empty)empty.classList.add('panel','screen-empty');}
+  }
   if(route==='items'&&snapshot.stock_adjustments)container.insertAdjacentHTML('beforeend','<div class="panel"><h3>Inventory Management</h3>'+buttonLink('items/stock','Record opening stock / loss')+' '+buttonLink('reports/Stock%20Movement','Stock movement history')+'</div>');
   const form = container.querySelector("#books-form");
   let editingMaster = null;
@@ -114,6 +119,7 @@ async function renderBooks(container, route, entity, config = {}) {
     container.insertAdjacentHTML("beforeend", '<details><summary>Edit a saved ' + (isParty ? 'party' : 'item') +
       '</summary><div class="filters">' + (isParty ? parties : items).map(row =>
         '<button type="button" data-edit-master="' + row.id + '">' + escape(row.name) + '</button>').join("") + '</div></details>');
+    if(route==='items')container.querySelector('details').classList.add('panel','items-edit');
     for (const button of container.querySelectorAll("[data-edit-master]")) button.addEventListener("click", () => {
       editingMaster = (isParty ? parties : items).find(row => row.id === button.dataset.editMaster);
       form.elements.name.value = editingMaster.name;

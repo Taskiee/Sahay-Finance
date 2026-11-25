@@ -43,3 +43,20 @@
 @media(max-width:470px){#workspace.screen-polish{padding:8px}.screen-polish .panel{padding:12px}}
 
 .screen-polish .report-range-note{margin:0 0 12px;color:#566273;font-size:12px}
+
+/* Items and sale invoice layouts use the same existing controls and data. */
+.screen-polish .items-master-form{display:flex;flex-wrap:wrap;align-items:end;gap:14px}
+.screen-polish .items-master-form>label{flex:0 1 340px}
+.screen-polish .items-master-form>.master-details{flex-basis:100%}
+.screen-polish .items-master-form>[role=alert]{flex-basis:100%;margin:0}
+.screen-polish .items-master-form>[role=alert]:empty{display:none}
+.screen-polish .items-table{margin-top:10px;overflow:auto}
+.screen-polish .items-table th:nth-child(n+3),.screen-polish .items-table td:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.screen-polish .items-edit{margin-top:10px}
+.screen-polish .items-edit summary{cursor:pointer;font-weight:600}
+.screen-polish .items-edit .filters{margin-top:16px}
+.screen-polish .document-filters label{display:grid;max-width:360px}
+.screen-polish #document-list th:nth-child(n+3),.screen-polish #document-list td:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.screen-polish #document-list td .button{padding:5px 0;border:0;background:transparent;color:#155da5;text-decoration:underline;text-underline-offset:3px}
+.screen-polish #document-list tbody tr:hover,.screen-polish .items-table tbody tr:hover{background:#f8fafc}
+@container(max-width:580px){.screen-polish .items-master-form>label{flex:1 1 100%}.screen-polish .document-filters label{max-width:100%}}
