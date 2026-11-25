@@ -202,6 +202,7 @@ function render() {
   document.querySelector("#business-name").textContent = liveWorkspace
     ? liveWorkspace.name + (liveWorkspace.role === "Accountant" ? " · Accountant (read only)" : liveWorkspace.role === "Staff" ? " · Staff" : "")
     : settings.businessName;
+  workspace.classList.toggle('screen-polish', ['estimate','proforma','sale-order','challan','bill','expense','purchase-order','sale-return','purchase-return','cheques','backup'].includes(id) || id==='reports' && ['Expense%20Breakdown','Expense Breakdown'].includes(mode));
   setSahayChatContext(id);
   renderNavigation(id);
   if (liveWorkspace) { renderLiveWorkspace(id, mode, key); return; }

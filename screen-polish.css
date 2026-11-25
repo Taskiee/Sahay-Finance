@@ -1,0 +1,45 @@
+/* Approved layout corrections for the reported windows only. Chat and app shell are unchanged. */
+#workspace.screen-polish{padding:16px;container-type:inline-size}
+.screen-polish .panel{padding:20px;border:1px solid #e0e5ec;border-radius:5px}
+.screen-polish .panel+.panel{margin-top:10px}
+.screen-polish .title{min-height:72px}
+.screen-polish h1{font-size:22px}
+.screen-polish label{font-size:13px;min-width:0}
+.screen-polish input:not([type=checkbox]):not([type=radio]),.screen-polish select,.screen-polish textarea{width:100%;min-width:0;max-width:100%;font:inherit;padding:10px 12px;border:1px solid #b9c4d2;border-radius:4px;background:white;color:inherit}
+.screen-polish textarea{min-height:82px;resize:vertical}
+.screen-polish button,.screen-polish .button{padding:9px 13px;font-size:13px}
+.screen-polish .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.screen-polish .muted{font-size:12px;line-height:1.6}
+.screen-polish .filters{gap:16px;align-items:end}
+.screen-polish .filters label{min-width:0;flex:0 1 260px}
+.screen-polish .footer{min-height:66px;justify-content:flex-end}
+.screen-polish [data-trade-line],.screen-polish [data-line]{grid-template-columns:minmax(180px,2fr) 90px 125px 110px 40px;gap:12px;align-items:end;border-bottom:1px solid #e0e5ec;padding:12px 0 18px;margin-bottom:14px}
+.screen-polish [data-remove-trade],.screen-polish [data-remove]{height:40px;padding:6px;font-size:20px}
+.screen-polish .line-amount output{display:flex;align-items:center;min-height:40px;font-weight:600;font-variant-numeric:tabular-nums}
+.screen-polish .document-notes{display:grid;margin-top:18px;max-width:65%}
+.screen-polish .document-total{text-align:right;font-size:18px;font-weight:650;border-top:1px solid #e0e5ec;padding-top:16px}
+.screen-polish .return-source{display:grid;max-width:65%}
+.screen-polish .return-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.screen-polish .return-summary>div{padding:12px;background:#f2f4fa;font-size:12px}
+.screen-polish .return-summary strong{display:block;font-size:18px;margin-top:6px}
+.screen-polish select:disabled{background:#f2f4f7;color:#7a8494}
+.screen-polish .screen-empty{padding:28px;text-align:center;border:1px dashed #d5dce3;background:#fafbfc;color:#566273}
+.screen-polish #expense-category{display:flex;gap:14px;align-items:end;flex-wrap:wrap}
+.screen-polish #expense-category h3{width:100%;margin:0}
+.screen-polish #expense-category label{flex:0 1 320px}
+.screen-polish .backup-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.screen-polish .backup-columns section{border:1px solid #d8e0e8;padding:20px;border-radius:4px}
+.screen-polish .backup-columns h2{font-size:18px;margin-top:0}
+.screen-polish .backup-columns label{display:grid;margin:18px 0;gap:8px}
+.screen-polish .backup-columns small{color:#566273}
+.screen-polish .panel.filters:empty,.screen-polish #money-status:empty{display:none}
+.screen-polish .report-layout{grid-template-columns:185px minmax(0,1fr);gap:12px}
+.screen-polish .catalogue{max-height:calc(100dvh - 150px)}
+.screen-polish th,.screen-polish td{padding:12px 10px}
+.screen-polish .save{margin-top:10px}
+.screen-polish .footer .save{margin-top:0}
+@container (max-width:850px){.screen-polish [data-trade-line],.screen-polish [data-line]{grid-template-columns:minmax(140px,2fr) 75px 100px 90px 36px;gap:8px}.screen-polish .field-grid:not([data-trade-line]):not([data-line]){grid-template-columns:repeat(2,minmax(0,1fr))}.screen-polish .backup-columns{grid-template-columns:1fr}}
+@container (max-width:580px){.screen-polish [data-trade-line],.screen-polish [data-line]{grid-template-columns:repeat(2,minmax(0,1fr))}.screen-polish [data-trade-line]>label:first-child,.screen-polish [data-line]>label:first-child{grid-column:1/-1}.screen-polish .document-notes,.screen-polish .return-source{max-width:100%}.screen-polish .report-layout{grid-template-columns:minmax(0,1fr)}.screen-polish .catalogue{max-height:180px}.screen-polish .return-summary{grid-template-columns:1fr}}
+@media(max-width:470px){#workspace.screen-polish{padding:8px}.screen-polish .panel{padding:12px}}
+
+.screen-polish .report-range-note{margin:0 0 12px;color:#566273;font-size:12px}

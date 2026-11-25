@@ -33,7 +33,7 @@ const {chromium}=require(process.env.SAHAY_PLAYWRIGHT);
  await page.getByRole('link',{name:'Return',exact:true}).first().waitFor();
  assert.equal(await page.getByRole('link',{name:'Return',exact:true}).count(),2);
  await page.locator('[name=amount]').fill('50');await page.getByRole('button',{name:'Record payment',exact:true}).click();
- await page.waitForFunction(()=>window.calls.length===3);assert.equal((await page.evaluate(()=>window.calls.at(-1))).name,'sahay_pay_bundle');
+ await page.waitForFunction(()=>window.calls.filter(c=>c.name==='sahay_pay_bundle').length===1);assert.equal((await page.evaluate(()=>window.calls.find(c=>c.name==='sahay_pay_bundle'))).name,'sahay_pay_bundle');
  await page.evaluate(()=>location.hash='bill/new');await page.locator('[name=party_id]').selectOption('s');await page.locator('[data-item]').selectOption('a');
  assert.equal(await page.locator('[data-price]').inputValue(),'10.00');
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

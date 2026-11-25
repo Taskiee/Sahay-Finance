@@ -42,9 +42,10 @@ async function renderLiveAdministration(route) {
     return;
   }
   if(route==="backup"){
-    panel("Backup & Restore",'<p>Download this business’s records and planning inputs.</p><button id="live-backup">Download backup</button><hr>'+
-      '<p>Restore creates a separate business in your organisation.</p><label>Sahay backup<input id="live-restore-file" type="file" accept=".json"></label>'+
-      '<button id="live-restore">Restore as a new business</button>');
+    panel("Backup & Restore",'<div class="backup-columns"><section><h2>Download backup</h2><p>Download this business’s records and planning inputs.</p><button id="live-backup">Download backup</button></section>'+
+      '<section><h2>Restore as a new business</h2><p>Restore creates a separate business in your organisation.</p><label>Sahay backup<input id="live-restore-file" type="file" accept=".json"><small>Sahay JSON backup · Maximum 5 MB</small></label>'+
+      '<button id="live-restore" disabled>Restore as a new business</button></section></div>');
+    workspace.querySelector('#live-restore-file').onchange=()=>{workspace.querySelector('#live-restore').disabled=!workspace.querySelector('#live-restore-file').files.length;};
     action("#live-backup",async()=>{const backup=await rpc("sahay_backup");downloadFile("sahay-backup.json",JSON.stringify(backup,null,2),"application/json");status("Backup downloaded.");});
     let pendingRestore;
     action("#live-restore",async()=>{
