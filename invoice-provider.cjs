@@ -19,14 +19,18 @@ function validate(value,schema,path='response'){
  if(type==='string'&&schema.maxLength&&value.length>schema.maxLength)throw Error('Gemini returned an oversized invoice field.');
 }
 function geminiSchema(schema){
- // Google's enum accepts strings/numbers. Nullability belongs in type, not enum.
- // Length constraints are enforced locally; do not send unsupported keywords.
+ // Keep the provider grammar small. Bounds and large enums remain enforced by
+ // validate() against the ORIGINAL schema, not this generation-only schema.
  const out={};for(const [key,value] of Object.entries(schema)){
-  if(key==='maxLength'||key==='minLength')continue;
-  if(key==='enum'){out[key]=value.filter(v=>v!==null);continue;}
+  if(['maxLength','minLength','maxItems','minItems'].includes(key))continue;
+  if(key==='enum'){const values=value.filter(v=>v!==null);if(values.length<=12)out[key]=values;else out.description=(schema.description?schema.description+' ':'')+'Allowed values (checked by the application): '+values.join(', ');continue;}
   if(key==='properties'){out[key]=Object.fromEntries(Object.entries(value).map(([k,v])=>[k,geminiSchema(v)]));continue;}
   out[key]=key==='items'?geminiSchema(value):value;
- }return out;
+ }
+ // Optional object properties multiply decoding branches. Emit a fixed set of
+ // keys; existing nullable scalars use null and irrelevant arrays use [].
+ if(out.properties)out.required=Object.keys(out.properties);
+ return out;
 }
 function rejection(data){
  const error=data?.error||{},message=String(error.message||''),reasons=(Array.isArray(error.details)?error.details:[]).map(d=>String(d.reason||''));
@@ -53,7 +57,7 @@ function schemaDiagnostic(data){
 async function geminiInvoice({env,fetchImpl,messages,tool,deadline}){
  const {model}=invoiceProvider(env);
  if(!env.GEMINI_API_KEY)throw Error('Gemini invoice assignment is selected, but GEMINI_API_KEY is missing. Keep the draft and ask the owner to configure it.');
- const system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n')+'\nReturn the invoice fields directly as JSON matching the supplied schema. Do not wrap them in a function call.';
+ const system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n')+'\nReturn the invoice fields directly as JSON matching the supplied schema. Do not wrap them in a function call. Emit every schema key. For unknown or irrelevant nullable fields return null, for irrelevant arrays return [], and direction_uncertain false only when direction is clear. Never invent facts to fill a required key. At most 10 item lines and 48 evidence entries. Evidence field paths must use the allowed field names; these and all length limits are checked again by the application.';
  const body={systemInstruction:{parts:[{text:system}]},contents:messages.filter(m=>m.role!=='system').map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{temperature:0,responseMimeType:'application/json',responseJsonSchema:geminiSchema(tool.function.parameters),maxOutputTokens:6000}};
  const response=await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(Math.max(1,Math.min(25000,deadline-Date.now())))});
  if(!response.ok){
