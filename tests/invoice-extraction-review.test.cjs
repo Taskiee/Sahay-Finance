@@ -36,3 +36,16 @@ test('verified source details cannot be overwritten by an extraction form correc
  const f=fixture(today),h=harness(f),first=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);
  await assert.rejects(runAssistant({entity,request,question:'Proceed.\ndocument_date = yesterday',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{document_date:'yesterday'},attachment:{...f.attachment,facts_from_source:true,document_state:first.document_state}},h),/already verified/);
 });
+test('verified receipt category remains distinct from saved category and validates after explicit master creation',async()=>{
+ const f=fixture(today);f.question='Book this expense';f.attachment.sections[0].text+='\nExpense category Rent\nFully paid in cash\nPayment account Cash';
+ Object.assign(f.args,{action:'expense',category_name:'Rent',account_name:'Cash',amount_inr:'120'});
+ for(const [field,quote] of Object.entries({category_name:'Rent',account_name:'Cash',amount_inr:'Total 120.00'}))f.args.evidence.push({field,quote,origin:'file',section:'s1'});
+ f.snapshot.expense_categories=[{id:'uncat',name:'Uncategorised'}];const h=harness(f);
+ const body={entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}};
+ const first=await runAssistant(body,h);assert.equal(first.extraction_review.fields.find(f=>f.field==='category_name').value,'Rent');assert.match(first.extraction_review.field_errors.category_name,/not a unique saved/);assert.deepEqual(first.extraction_review.choices.categories,['Uncategorised']);
+ h.fetchImpl=async()=>{throw Error('Unexpected re-extraction');};
+ const reviewed={...body,question:'Proceed with reviewed invoice details for this expense.',invoice_review_submit:true,invoice_review_edits:{},attachment:{...body.attachment,instructions:[f.question],document_state:first.document_state}};
+ const blocked=await runAssistant(reviewed,h);assert.equal(blocked.proposal,undefined);assert.ok(blocked.extraction_review.field_errors.category_name);
+ f.snapshot.expense_categories.push({id:'rent',name:'Rent'});
+ const ready=await runAssistant({...reviewed,attachment:{...reviewed.attachment,document_state:blocked.document_state}},h);assert.equal(ready.proposal.entry.category_id,'rent');assert.equal(ready.proposal.kind,'attachment_entry');assert.ok(!h.calls.some(c=>c.n==='sahay_ai_action'));
+});

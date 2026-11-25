@@ -14,7 +14,7 @@ const sahayButton = document.querySelector("#ask-sahay");
 // bookkeeping context; resizing only changes layout, never transaction state.
 const sahayHistory={expanded:false,active:null,items:[]};
 const sahaySessionFields=['mode','useDocuments','aiSales','assistantTask','resumeTask','bookkeepingOrigin','tradeState','attachmentContext','financeContext','conversationContext','activeDraft','turns','documents','draft','files','error'];
-function sahayChatBusy(){return sahayChat.pending||sahayChat.listening||sahayChat.turns.some(turn=>turn.saleBusy);}
+function sahayChatBusy(){return sahayChat.pending||sahayChat.listening||sahayChat.turns.some(turn=>turn.saleBusy||turn.categoryBusy);}
 function saveSahayConversation(){
  const hasContent=sahayChat.turns.length||sahayChat.draft.trim()||sahayChat.files.length;
  let item=sahayHistory.items.find(row=>row.id===sahayHistory.active);
@@ -343,6 +343,7 @@ async function requestSahayAnswer({ question, files, signal }) {
 async function sendSahayQuestion() {
   const question = sahayChat.draft.trim();
   const files = [...sahayChat.files];
+  const reviewSubmission=sahayChat.invoiceReviewSubmission?.question===question?sahayChat.invoiceReviewSubmission:null;let returnedAnswer;
   if (sahayChat.pending || sahayChat.listening || (!question && !files.length)) return;
   if(!files.length && liveWorkspace && isSahaySaleIntent(question))sahayChat.aiSales=true;
   sahayChat.pending = true;
@@ -374,7 +375,13 @@ async function sendSahayQuestion() {
     if(sahayChat.mode==='bookkeeping'&&!sahayChat.bookkeepingOrigin&&!answer.cancel)sahayChat.bookkeepingOrigin=question;
     if(answer.cancel){sahayChat.attachmentContext=null;sahayChat.assistantTask=null;sahayChat.resumeTask=null;sahayChat.tradeState=null;sahayChat.bookkeepingOrigin=null;sahayChat.activeDraft=null;}
     if(answer.draft&&!answer.invoice_id)sahayChat.activeDraft=answer.draft.request_id;
-    sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled,...(answer.extraction_review&&sahayChat.attachmentContext?{sourceContext:structuredClone(sahayChat.attachmentContext)}:{}) });
+    const reviewed=reviewSubmission&&sahayChat.turns[reviewSubmission.turnIndex];
+    if(reviewed?.answer.extraction_review?.sha256===answer.extraction_review?.sha256&&answer.extraction_review&&!answer.draft){
+      const diagnostics=answer.extraction_review.diagnostics||reviewed.answer.extraction_review.diagnostics;
+      reviewed.answer={...reviewed.answer,...answer,extraction_review:{...answer.extraction_review,diagnostics}};reviewed.reviewProceeded=false;reviewed.reviewFieldErrors={};
+      if(sahayChat.attachmentContext)reviewed.sourceContext=structuredClone(sahayChat.attachmentContext);
+    }else sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled,...(answer.extraction_review&&sahayChat.attachmentContext?{sourceContext:structuredClone(sahayChat.attachmentContext)}:{}) });
+    returnedAnswer=answer;
     sahayChat.draft = "";
     sahayChat.files = [];
   } catch (error) {
@@ -385,6 +392,7 @@ async function sendSahayQuestion() {
     renderSahayChat();
     focusSahayDraft();
   }
+  return returnedAnswer;
 }
 
 function dictateSahay() {

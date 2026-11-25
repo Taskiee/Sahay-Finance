@@ -46,8 +46,16 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
     const result=await runConversation(body,{rpc,env:{GROQ_API_KEY:'test'},fetchImpl});return route.fulfill({json:result});
    }catch(e){return route.fulfill({status:400,json:{error:e.message}});}
   });
+  await page.exposeFunction('testExpenseRPC',async(name,args)=>{
+   calls.push({name,args});
+   if(name==='sahay_finance_snapshot')return{data:snapshot};
+   if(name==='sahay_expenses'&&args.p_action==='category'){
+    assert.equal(args.p_data.name,'Rent');assert.ok(!snapshot.expense_categories.some(c=>c.name==='Rent'));snapshot.expense_categories.push({id:'rent',name:'Rent'});return{data:'rent'};
+   }
+   throw Error('Unexpected client RPC '+name);
+  });
   await page.goto('http://127.0.0.1:'+server.address().port+'/vyapar-workflows.html');
-  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(){throw Error('No approval or posting expected');}};setSahayChatContext('home');},snapshot);
+  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(name,args){return window.testExpenseRPC(name,args);}};setSahayChatContext('home');},snapshot);
   await page.locator('#ask-sahay').click();
   async function ask(q){const n=await page.evaluate(()=>sahayChat.turns.length);await page.locator('[name=question]').fill(q);await page.locator('#send-sahay').click();await page.waitForFunction(n=>!sahayChat.pending&&(sahayChat.turns.length>n||!!sahayChat.error),n);assert.equal(await page.evaluate(()=>sahayChat.error),'');}
   async function upload(s){
@@ -70,6 +78,22 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
     assert.equal(await page.locator('[data-invoice-field="amount_inr"]').inputValue(),'250');
    }
    const label=sample.action==='expense'?'Expense':'Purchase Bill';
+   if(sample.action==='expense'&&process.env.SAHAY_TEST_MISSING_CATEGORY==='1'){
+    snapshot.expense_categories=[{id:'uncat',name:'Uncategorised'}];
+    const beforeTurns=await page.evaluate(()=>sahayChat.turns.length),beforeForms=await page.locator('[data-invoice-review]').count();
+    await page.getByRole('button',{name:'Confirm Expense',exact:true}).click();
+    await page.waitForFunction(()=>!sahayChat.pending&&sahayChat.turns.some(t=>t.answer.extraction_review?.choices?.categories.includes('Uncategorised')));
+    assert.equal(await page.evaluate(()=>sahayChat.turns.length),beforeTurns);
+    assert.equal(await page.locator('[data-invoice-review]').count(),beforeForms);
+    assert.match(await page.locator('[data-invoice-field-error="category_name"]').last().innerText(),/category/i);
+    const beforeRequests=requests.length;
+    await page.getByRole('button',{name:'Confirm Expense',exact:true}).click();
+    assert.equal(requests.length,beforeRequests);
+    await page.getByRole('button',{name:'Create category',exact:true}).click();
+    await page.waitForFunction(()=>sahayChat.turns.some(t=>t.categoryStatus?.startsWith('Category ready')));
+    assert.equal(calls.filter(c=>c.name==='sahay_expenses').length,1);
+    assert.equal(await page.getByRole('button',{name:'Confirm & Post Expense',exact:true}).count(),0);
+   }
    await page.getByRole('button',{name:'Confirm '+label,exact:true}).click();
    await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();
    assert.equal(extractions,firstCalls);
@@ -77,7 +101,7 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
    assert.equal(await page.evaluate(()=>sahayChat.turns.at(-1).answer.draft.review.source.total),Number(sample.total)*100);
    if(sample.action==='expense'){
     const review=page.locator('[data-invoice-review]').last();
-    assert.equal(await review.locator('[data-invoice-field="category_name"]').getAttribute('readonly'),'');
+    assert.equal(await review.locator('[data-invoice-field="category_name"]').count(),0);
     await page.evaluate(()=>{sahayChat.attachmentContext=null;renderSahayChat();});
     await page.getByRole('button',{name:'Edit details',exact:true}).click();
     assert.equal(await review.locator('[data-invoice-field="category_name"]').getAttribute('readonly'),null);
