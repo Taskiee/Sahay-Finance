@@ -5,7 +5,7 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'sahay-pdf-recovery-')),server=createServer(path.join(temp,'db.sqlite'));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(18000);
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>console.log('PAGE ERROR:',e.message));page.setDefaultTimeout(18000);
   const snapshot={parties:[{id:'customer',name:'Hira Stores',kind:'customer'},{id:'supplier',name:'Heera Stores',kind:'supplier'}],items:[{id:'oil',name:'Cooking Oil 1 L',units:20,value_paise:120000}],money_accounts:[{id:'cash',name:'Cash',kind:'cash',balance:100000}],expense_categories:[{id:'rent',name:'Rent'}],postings:[],bundles:[]};
   const samples=[
    {name:'Sample Sale Invoice 25 November 2026 - B72.pdf',action:'sale',party:'Hira Stores',units:2,rate:'90',total:'180',due:'2026-11-30',ref:'TEST-SAL-2511-B72',quote:'Credit - unpaid'},
@@ -72,19 +72,18 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
   const firstCalls=extractions;
   await page.locator('[data-invoice-field="lines.0.price_inr"]').fill('91');
   const firstChoice=page.locator('[data-invoice-today]');if(await firstChoice.count())await firstChoice.check();
-  await page.getByRole('button',{name:'Proceed to validation',exact:true}).click();
-  await page.waitForFunction(()=>!sahayChat.pending&&sahayChat.turns.length===2);
-  assert.match(await page.locator('.chat-turn').last().innerText(),/182.00/);
-  assert.equal(await page.getByRole('heading',{name:'Review attachment entry',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Confirm Sale Invoice',exact:true}).click();
+  assert.match(await page.locator('.chat-turn').last().innerText(),/does not match printed total/);
+  assert.equal(await page.evaluate(()=>sahayChat.turns.length),1);
   await page.locator('[data-invoice-field="lines.0.price_inr"]').last().fill('90');
   const choice=page.locator('[data-invoice-today]').last();if(await choice.count())await choice.check();
   await page.locator('[data-invoice-field="due_date"]').last().fill('2099-12-01');
-  await page.getByRole('button',{name:'Proceed to validation',exact:true}).last().click();
+  await page.getByRole('button',{name:'Confirm Sale Invoice',exact:true}).last().click();
   await page.getByRole('heading',{name:'Review attachment entry',exact:true}).waitFor();
   assert.equal(extractions,firstCalls);
   const turn=await page.evaluate(()=>sahayChat.turns.at(-1));assert.equal(turn.answer.draft.review.entry.due_date,'2099-12-01');assert.equal(turn.answer.draft.review.source.total,18000);
   assert.ok(!calls.some(c=>c.name==='sahay_ai_action'));
-  assert.equal(await page.getByRole('button',{name:'Confirm Attachment Entry',exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Confirm & Post Sale Invoice',exact:true}).isDisabled(),true);
   console.log('Reported Groq output browser passed: actual supplied PDF, complete extracted fields before validation, editable due date, explicit current-posting choice, no re-extraction on Proceed, separately gated final confirmation, no posting.');
  }finally{await browser.close();await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

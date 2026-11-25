@@ -80,7 +80,7 @@ function evidenceField(field){
 }
 function resolveEvidence(source,e,value){
  if(!e||typeof e.quote!=='string'||!e.quote.trim()||e.quote.length>240)return null;
- if(e.origin==='user'){const quote=sourceExcerpt(source.ownerText,e.quote);return quote&&valueInQuote(value,quote)?{reference:'Owner instruction',quote}:null;}
+ if(e.origin==='user'){const quote=sourceExcerpt(source.ownerText,e.quote);if(!quote)return null;let supported=valueInQuote(value,quote);const field=evidenceField(e.field);if(!supported&&quote.startsWith(field+' = ')){const parsed=require('./invoice-inputs.js').field(field,quote.slice(field.length+3),source.business_date||'');supported=!parsed.error&&String(parsed.value)===String(value);}return supported?{reference:'Owner instruction',quote}:null;}
  if(e.origin!=='file')return null;
  let sections=source.sections.filter(s=>s.id===e.section||norm(s.reference)===norm(e.section));
  // Section IDs are model hints. Recover only within the cited page, requiring
@@ -103,6 +103,7 @@ function resolveEvidence(source,e,value){
 function prepareAttachment(args,input,snapshot,today,interpret){
  const rawExtraction=structuredClone(args||{}),decisions=[];
  const source=input.attachment,action=attachmentAction(source.ownerText)||(source.infer_action?args?.action:source.proposed_action),missing=[];
+ source.business_date=today;
  if(args&&args.action===action)args=documentState.hydrate(args,source,action,input.question,resolveEvidence);
  const reply=text=>({text:'Nothing has been posted. '+text,links:[],attachment_pending:true,task:{action}});
  if(args?.direction_uncertain)return {...reply('The document direction needs confirmation. Should this be a sale, purchase, expense, customer collection or supplier payment for this business?'),direction_pending:true,document_state:{...documentState.readState(source,resolveEvidence),action:action||null,document_count:null,missing:['Confirm the document action']}};

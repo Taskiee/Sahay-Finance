@@ -16,3 +16,9 @@ test('corrections must be authorised by matching owner text; printed source fact
  const f=fixture(today),h=harness(f);await assert.rejects(runAssistant({entity,request,question:'Proceed',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{document_total_inr:'1'},attachment:f.attachment},h),/Invalid invoice correction/);
  await assert.rejects(runAssistant({entity,request,question:'Proceed',invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{due_date:'2099-12-01'},attachment:f.attachment},h),/matching owner instructions/);
 });
+test('server normalises authorised natural amount/date corrections before creating the reviewed proposal',async()=>{
+ const f=fixture(today),h=harness(f);const first=await runAssistant({entity,request,question:f.question,invoice_review_flow:1,attachment:{...f.attachment,facts_from_source:true}},h);
+ const q='Proceed with reviewed invoice details for this purchase.\nlines.0.price_inr = sixty rupees\ndue_date = 30 November 2099';
+ const r=await runAssistant({entity,request,question:q,invoice_review_flow:1,invoice_review_submit:true,invoice_review_edits:{'lines.0.price_inr':'sixty rupees',due_date:'30 November 2099'},attachment:{...f.attachment,instructions:[f.question],facts_from_source:true,document_state:first.document_state}},h);
+ assert.equal(r.proposal.entry.lines[0].price,6000);assert.equal(r.proposal.entry.due_date,'2099-11-30');assert.ok(!h.calls.some(c=>c.n==='sahay_ai_action'));
+});

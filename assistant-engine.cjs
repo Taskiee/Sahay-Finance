@@ -64,7 +64,9 @@ async function runAssistant(body,{rpc,env,fetchImpl,preloaded}){
    for(const [field,value] of Object.entries(edits)){
     if(!/^(?:party_name|payment_terms|due_date|account_name|category_name|amount_inr|lines\.[0-9]\.(?:item_name|units|price_inr|unit_label))$/.test(field)||typeof value!=='string'||value.length>120||!value.trim())throw Error('Invalid invoice correction.');
     const quote=field+' = '+value;if(!input.question.includes(quote))throw Error('Invoice corrections need matching owner instructions.');
-    const m=/^lines\.(\d+)\.(\w+)$/.exec(field);if(m){amended.lines||=[];while(amended.lines.length<=+m[1])amended.lines.push({});amended.lines[+m[1]][m[2]]=m[2]==='units'?Number(value):value;}else amended[field]=value;
+    const parsedValue=require('./invoice-inputs.js').field(field,value,today);if(parsedValue.error)throw Error(field+': '+parsedValue.error);
+    const normalValue=parsedValue.value;
+    const m=/^lines\.(\d+)\.(\w+)$/.exec(field);if(m){amended.lines||=[];while(amended.lines.length<=+m[1])amended.lines.push({});amended.lines[+m[1]][m[2]]=m[2]==='units'?Number(normalValue):normalValue;}else amended[field]=normalValue;
     amended.evidence.push({field,origin:'user',section:'user',quote});
    }
    result=prepareModelResult(amended,input,snapshot,today);

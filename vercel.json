@@ -32,6 +32,24 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/ask-attachment-cards.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/invoice-inputs.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ]
 }
