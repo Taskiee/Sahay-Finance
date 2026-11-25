@@ -5,6 +5,12 @@ const {runAssistant}=require('../assistant-engine.cjs'),fixture=require('./attac
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const env={SAHAY_INVOICE_PROVIDER:'gemini',GEMINI_API_KEY:'secret-test',GROQ_API_KEY:'groq-test'};
 const reply=args=>new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(args)}]}}]}));
+test('Gemini transport removes unsupported null enums and lengths while preserving local source schema',()=>{
+ const {geminiSchema,rejection}=require('../invoice-provider.cjs'),original=attachmentTool(assistantTool).function.parameters,schema=geminiSchema(original);
+ assert.deepEqual(schema.properties.payment_terms.enum,['credit','cash','bank','partial']);assert.ok(schema.properties.payment_terms.type.includes('null'));
+ assert.ok(original.properties.payment_terms.enum.includes(null));assert.equal(schema.properties.evidence.items.properties.quote.maxLength,undefined);assert.equal(original.properties.evidence.items.properties.quote.maxLength,240);
+ for(const [message,category] of [['API key not valid','invalid_api_key'],['Unknown name in generation_config','request_schema'],['User location is not supported','region_restriction'],['Unrelated secret data','unclassified']])assert.equal(rejection({error:{message}}),category);
+});
 test('Groq remains default; invalid provider/model never silently changes provider',()=>{
  assert.equal(invoiceProvider({GEMINI_API_KEY:'key'}).provider,'groq');
  assert.throws(()=>invoiceProvider({SAHAY_INVOICE_PROVIDER:'typo'}));
