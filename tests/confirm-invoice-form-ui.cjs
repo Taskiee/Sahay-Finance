@@ -26,7 +26,6 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
    try{
     const fetchImpl=async(url,options)=>{
      const payload=JSON.parse(options.body);phaseCalls++;
-     if(url.includes('generativelanguage.googleapis.com')){extractions++;return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({...require('./fixtures/reported-sale-extraction.json').args,payment_terms:'credit'})}]}}]}));}
      if(/^(Is|What)/.test(body.question)){
       assert.ok(!payload.tools.some(t=>t.function.name==='prepare_bookkeeping'));
       if(round++===0)return response('read_attachment',{});
@@ -45,7 +44,7 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
      }
      return response('prepare_attachment_entry',structuredClone(require('./fixtures/reported-sale-extraction.json').args));
     };
-    const result=await runConversation(body,{rpc,env:{GROQ_API_KEY:'test',...(process.env.SAHAY_TEST_GEMINI==='1'?{SAHAY_INVOICE_PROVIDER:'gemini',GEMINI_API_KEY:'test'}:{})},fetchImpl});return route.fulfill({json:result});
+    const result=await runConversation(body,{rpc,env:{GROQ_API_KEY:'test'},fetchImpl});return route.fulfill({json:result});
    }catch(e){return route.fulfill({status:400,json:{error:e.message}});}
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/vyapar-workflows.html');
@@ -68,7 +67,7 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
   await diagnostic.locator('summary').click();
   assert.match(await diagnostic.innerText(),/1. Text extracted in your browser/);
   assert.match(await diagnostic.innerText(),/2026-11-30/);
-  assert.match(await diagnostic.innerText(),process.env.SAHAY_TEST_GEMINI==='1'?/Gemini extraction/:/Groq extraction/);
+  assert.match(await diagnostic.innerText(),/Groq extraction/);
   assert.match(await diagnostic.innerText(),/3. Application field checks/);
   assert.match(await diagnostic.innerText(),/accepted/);
   const firstCalls=extractions,firstRequests=requests.length;

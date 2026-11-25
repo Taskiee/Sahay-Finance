@@ -1,19 +1,3 @@
-# Optional Gemini invoice field assignment
-
-The default stays Groq. Adding GEMINI_API_KEY alone does not switch providers. To test Gemini, set these Production variables in Vercel and redeploy:
-
-- GEMINI_API_KEY: your server-side Google API key (never share or commit it).
-- SAHAY_INVOICE_PROVIDER: gemini
-- SAHAY_GEMINI_MODEL: gemini-3.5-flash-lite
-
-Keep GROQ_API_KEY, SAHAY_AI_ENABLED=true and SUPABASE_PUBLISHABLE_KEY. Groq still handles conversational routing, document explanations and typed bookkeeping. Gemini receives the existing extracted text, owner instructions and bounded catalog only when the attachment planner needs new field assignment. It does not receive raw PDFs/images, run OCR or post records. Existing limits, evidence verification, source review, dates, stock, duplicate checks and explicit approval stay in force. Retained form corrections and reviewed-master continuation skip new extraction calls where already supported. No SQL migration is needed.
-
-Open /api/ask-sahay on the deployed site: invoice_assignment shows configured provider/model and whether its key is present (not whether the key is valid). For a fresh sample document, open extraction diagnostics after Send: the structured response origin should say Gemini extraction and the actual configured model. Existing cached responses remain from their original request; changing provider does not reprocess them. Never rename/reupload a posted invoice to bypass duplicate protection.
-
-Compare sale, purchase and expense samples against their source, then verify the separate review/approval flow. Test a missing field, amount mismatch, correction and missing supplier as well. Authentication/quota/malformed/blocked responses retain the draft and fail without posting. There is no automatic cross-provider fallback or duplicate AI call. To roll back, set SAHAY_INVOICE_PROVIDER=groq and redeploy. Both free-tier limits still apply independently.
-
-Automated provider tests use controlled responses. A live Gemini extraction and an approved hosted sample posting must pass before calling this production-validated. Google free-tier data-use terms should be reviewed before using real customer documents; use fictional fixtures for initial tests.
-
 # Document validation and tool recovery update
 
 Ask Sahay now resolves human page labels and harmless whitespace differences to actual source excerpts. Quotes still need matching values and cannot be moved from a valid wrong section or invented. Multiple extracted paragraphs from an explicitly named page can support the same repeated fact; ambiguous cross-page references remain blocked. Only fields relevant to the selected transaction are validated. Missing evidence asks for one confirmation at a time while retaining the document/context.
