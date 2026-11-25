@@ -42,13 +42,19 @@ const {pdf}=require('./attachment-fixtures.cjs'),{runConversation}=require('../c
       Object.assign(a,{party_name:sample.party,payment_terms:'credit',due_date:sample.due,lines:[{item_name:'Cooking Oil 1 L',units:sample.units,price_inr:sample.rate}]});
       add('party_name',sample.party);add('payment_terms',sample.quote);add('due_date',sample.due);add('lines.0.item_name','Cooking Oil 1 L');add('lines.0.units','Cooking Oil 1 L '+sample.units+' bottle '+sample.rate+'.00 '+sample.total+'.00');add('lines.0.price_inr','Cooking Oil 1 L '+sample.units+' bottle '+sample.rate+'.00 '+sample.total+'.00');
      }
-     return response('prepare_attachment_entry',structuredClone(require('./fixtures/reported-sale-extraction.json').args));
+     const extracted=structuredClone(require('./fixtures/reported-sale-extraction.json').args);
+     if(process.env.SAHAY_TEST_TOOL_REPAIR==='1'){
+      extracted.payment_terms='credit';
+      if(round++===0){extracted.lines[0].units=String(extracted.lines[0].units);return new Response(JSON.stringify({error:{code:'tool_use_failed',message:'Invalid arguments',failed_generation:JSON.stringify({name:'prepare_attachment_entry',arguments:extracted})}}),{status:400});}
+      assert.match(payload.messages.at(-1).content,/arguments.lines\[0\].units/);
+     }
+     return response('prepare_attachment_entry',extracted);
     };
     const result=await runConversation(body,{rpc,env:{GROQ_API_KEY:'test'},fetchImpl});return route.fulfill({json:result});
    }catch(e){return route.fulfill({status:400,json:{error:e.message}});}
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/vyapar-workflows.html');
-  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(){throw Error('No approval or posting expected');}};},snapshot);
+  await page.evaluate(s=>{liveWorkspace={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Sample business',role:'Owner'};liveAuth.activeEntity=liveWorkspace;liveAuth.client={auth:{async getSession(){return{data:{session:{access_token:'test.jwt'}}};}},async rpc(){throw Error('No approval or posting expected');}};setSahayChatContext('home');},snapshot);
   await page.locator('#ask-sahay').click();
   async function ask(q){const n=await page.evaluate(()=>sahayChat.turns.length);await page.locator('[name=question]').fill(q);await page.locator('#send-sahay').click();await page.waitForFunction(n=>!sahayChat.pending&&(sahayChat.turns.length>n||!!sahayChat.error),n);assert.equal(await page.evaluate(()=>sahayChat.error),'');}
   async function upload(s){
