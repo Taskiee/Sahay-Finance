@@ -41,7 +41,7 @@ function renderSahayHistory(){
  const groups=new Map(),day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}),label=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'numeric',month:'long',year:'numeric'});
  const sorted=[...sahayHistory.items].reverse().sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  for(const item of sorted){const date=day.format(new Date(item.createdAt));if(!groups.has(date))groups.set(date,[]);groups.get(date).push(item);}
- node.innerHTML='<span class="chat-brand-mark" aria-hidden="true">✦</span><button type="button" id="new-sahay-chat" '+(sahayChatBusy()?'disabled':'')+'><span aria-hidden="true">＋</span> New chat</button><div class="chat-history-list">'+([...groups.values()].map(items=>'<section class="chat-history-group"><h3>'+escape(label.format(new Date(items[0].createdAt)))+'</h3>'+items.map(item=>'<button type="button" data-sahay-history="'+item.id+'" '+(item.id===sahayHistory.active?'aria-current="true" ':'')+(sahayChatBusy()?'disabled ':'')+'title="'+escape(item.title)+'">'+escape(item.title)+'</button>').join('')+'</section>').join('')||'<p class="chat-history-empty">Your conversations appear here.</p>')+'</div>';
+ node.innerHTML='<div class="chat-history-brand"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><button type="button" id="new-sahay-chat" '+(sahayChatBusy()?'disabled':'')+'><span aria-hidden="true">＋</span> New chat</button><div class="chat-history-list">'+([...groups.values()].map(items=>'<section class="chat-history-group"><h3>'+escape(label.format(new Date(items[0].createdAt)))+'</h3>'+items.map(item=>'<button type="button" data-sahay-history="'+item.id+'" '+(item.id===sahayHistory.active?'aria-current="true" ':'')+(sahayChatBusy()?'disabled ':'')+'title="'+escape(item.title)+'">'+escape(item.title)+'</button>').join('')+'</section>').join('')||'<p class="chat-history-empty">Your conversations appear here.</p>')+'</div>';
  node.querySelector('#new-sahay-chat').addEventListener('click',newSahayConversation);
  for(const button of node.querySelectorAll('[data-sahay-history]'))button.addEventListener('click',()=>selectSahayConversation(button.dataset.sahayHistory));
 }
@@ -163,10 +163,9 @@ function renderSahayChat() {
   if (sahayPanel.hidden) return;
   const live = typeof liveWorkspace !== "undefined" && liveWorkspace;
   const questions=live?["What needs my attention this week?","Book a sale","Record an expense from a document"]:sahayQuestions[sahayChat.route]??sahayQuestions.home;
-  sahayPanel.innerHTML = `<div class="chat-heading"><div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div><div class="chat-window-controls"><button type="button" id="expand-sahay" aria-label="${sahayHistory.expanded?'Restore default view':'Enlarge Ask Sahay'}" aria-expanded="${sahayHistory.expanded}" title="${sahayHistory.expanded?'Restore default view':'Enlarge'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sahayHistory.expanded?'<path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/>':'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/>'}</svg></button><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div></div>
-    <p class="chat-intro">${live?"Ask a question, describe a transaction, or attach a document. Review before posting.":"Sample preview only. Select a signed-in business for AI conversation."}</p>
-    <details class="chat-suggestions" ${sahayChat.turns.length ? "" : "open"}><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question =>
-      `<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>
+  const suggestions=`<details class="chat-suggestions"><summary>Suggested questions</summary><div aria-label="Suggested questions">${questions.map(question=>`<button type="button" data-sahay-question="${escape(question)}">${escape(question)}</button>`).join("")}</div></details>`;
+  sahayPanel.innerHTML = `<div class="chat-heading">${sahayHistory.expanded?suggestions:'<div class="chat-heading-title"><span class="chat-brand-mark" aria-hidden="true">✦</span><h2>Ask Sahay</h2></div>'}<div class="chat-window-controls"><button type="button" id="expand-sahay" aria-label="${sahayHistory.expanded?'Restore default view':'Enlarge Ask Sahay'}" aria-expanded="${sahayHistory.expanded}" title="${sahayHistory.expanded?'Restore default view':'Enlarge'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sahayHistory.expanded?'<path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/>':'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/>'}</svg></button><button id="close-sahay" aria-label="Close Ask Sahay">×</button></div></div>
+    ${sahayHistory.expanded?"":suggestions}
     ${sahayAIModeHTML()}
     <div class="chat-log-heading"><button type="button" id="clear-sahay" ${sahayChat.pending || sahayChat.turns.some(turn=>turn.saleBusy) ? "disabled" : ""}>Clear conversation</button></div>
     <div class="chat-log" role="log" aria-label="Conversation">${sahayChat.turns.map((turn, index) =>
@@ -182,7 +181,7 @@ function renderSahayChat() {
     ${sahayChat.attachmentContext && sahayChat.mode!=='ask' ? `<p class="chat-intro">Continuing the draft from ${escape(sahayChat.attachmentContext.name)}. Say “cancel” to leave this file draft.</p>` : ""}
     ${sahayChat.resumeTask&&sahayChat.mode!=='ask'?'<button type="button" id="resume-sahay-task" '+(sahayChat.pending?'disabled':'')+'>Continue pending '+escape(sahayChat.resumeTask.action)+'</button>':''}
     <form id="sahay-chat-form">
-      <textarea name="question" aria-label="Ask a question" placeholder="Ask a question" rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
+      <textarea name="question" aria-label="Ask a question" placeholder="Ask a question, describe a transaction, or attach a document. Review before posting." rows="3" ${sahayChat.pending ? "readonly" : ""}></textarea>
       ${sahayChat.files.length ? `<div class="chat-files">${sahayChat.files.map((file, index) => `<span class="chat-file">${escape(file.name)} <button type="button" data-remove-file="${index}" aria-label="Remove ${escape(file.name)}" ${sahayChat.pending ? "disabled" : ""}>×</button></span>`).join("")}</div>
       <small>Reads PDF, .docx, .xlsx, PNG and JPG locally after sending. OCR supports printed English; verify recognised amounts. Scanned PDFs: up to 3 OCR pages. .doc/.xls need conversion. Maximum 5 files, 5 MB each, 15 MB total. Ask Sahay can explain the extracted text or prepare a supported transaction for your review. Extracted text is sent to Groq after sending; raw files stay here. Selected does not mean read.</small>` : ""}
       <div class="chat-actions">
@@ -251,6 +250,7 @@ function renderSahayChat() {
   });
   const log = sahayPanel.querySelector(".chat-log");
   log.scrollTop = log.scrollHeight;
+  fitSahayExpanded();
 }
 
 function updateSahaySend() {
@@ -471,3 +471,16 @@ sahayButton.addEventListener("click", () => sahayPanel.hidden ? openSahayChat() 
 sahayPanel.addEventListener("keydown", event => {
   if (event.key === "Escape") closeSahayChat();
 });
+
+// Size from the actual shell/header position, not a fixed header-height guess.
+function fitSahayExpanded(){
+ const content=document.querySelector('.app-content');
+ if(!content?.classList.contains('sahay-expanded'))return;
+ const top=Math.max(0,content.getBoundingClientRect().top);
+ content.style.setProperty('--sahay-expanded-height',Math.max(240,window.innerHeight-top)+'px');
+}
+window.addEventListener('resize',fitSahayExpanded);
+if(typeof ResizeObserver!=='undefined'){
+ const observer=new ResizeObserver(fitSahayExpanded);
+ for(const id of ['business-header','storage-notice']){const node=document.getElementById(id);if(node)observer.observe(node);}
+}

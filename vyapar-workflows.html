@@ -179,7 +179,20 @@
     #sahay-history button:disabled { opacity: .55; }
     .chat-history-empty { font-size: 12px; line-height: 1.6; padding: 10px 8px; color: #748093; }
     .sahay-expanded .chat-log-heading { justify-content: flex-end; }
+    .chat-history-brand { display:flex; align-items:center; gap:10px; margin-bottom:8px; flex-shrink:0; }
+    .chat-history-brand h2 { margin:0; font-size:20px; letter-spacing:-.3px; }
+    .app-content.sahay-expanded { height:var(--sahay-expanded-height,calc(100dvh - 110px)); min-height:0; grid-template-rows:minmax(0,1fr); background:#fff; }
+    .sahay-expanded > #sahay-chat, .sahay-expanded > #sahay-history { height:100%; min-height:0; position:relative; top:0; overflow:hidden; }
+    .sahay-expanded .chat-heading { gap:12px; padding:14px 16px 4px; align-items:flex-start; }
+    .sahay-expanded .chat-heading > .chat-suggestions { margin:0; flex:1; min-width:0; }
+    .sahay-expanded .chat-suggestions summary { font-size:13px; padding:5px 0; }
+    .sahay-expanded .chat-log-heading { padding-top:3px; padding-bottom:7px; }
+    .sahay-expanded .chat-turn { font-size:14px; }
+    .sahay-expanded #sahay-chat-form textarea { font-size:14px; }
+    body:has(.sahay-expanded) { overflow:hidden; }
+    .app:has(.sahay-expanded) > aside { height:100dvh; overflow:auto; }
     @media (max-width: 760px) { .app-content.sahay-expanded { grid-template-columns: minmax(0, 1fr); } .sahay-expanded > #sahay-chat { grid-column: 1; grid-row: 2; } #sahay-history { height: 190px; grid-row: 1; position: relative; top: 0; padding: 14px 12px; } .chat-history-group h3 { font-size: 10px; } }
+    @media (max-width:760px) { .app-content.sahay-expanded { grid-template-rows:170px minmax(0,1fr); } .sahay-expanded > #sahay-history { height:170px; } }
     .settings-open .workspace { padding: 0; }
     .settings-shell { min-height: 100vh; display: grid; grid-template-columns: clamp(190px, 17vw, 320px) minmax(0, 1fr); background: #f8f7f7; }
     .settings-navigation { background: #1b1f2e; color: white; padding: 18px 0 18px 6px; }
