@@ -166,7 +166,7 @@ async function renderLiveDashboard(route, mode, key) {
       const dueLabel=row=>row.mixedDue?'Multiple dates':date(row.due);
       const expectedLabel=row=>row.mixedExpected?'Multiple dates':date(row.expected);
       workspace.querySelector("#live-dues").innerHTML = '<p class="muted">One row per invoice or bill. Amounts show the full outstanding balance; date filters match any open line. Summary cards count only amounts due in their stated period.</p>'+dashboardTable(["Party","Document","Due","Outstanding","Expected","Action"], list.map(row => [
-        fmt(row.party), linkDocument(row), dueLabel(row), cash(row.open), expectedLabel(row), buttonLink(route+"/dates/"+row.id,"Edit dates"),
+        fmt(row.party), linkDocument(row), dueLabel(row), cash(row.open), expectedLabel(row), buttonLink(route+"/dates/"+row.id,"Edit dates")+(row.kind==="sale"&&typeof sahayWhatsAppButton==="function"?" "+sahayWhatsAppButton(row,snapshot,model.asOf):""),
       ]));
       const exportButton=workspace.querySelector('#export-dues');
       if(exportButton)exportButton.onclick=()=>exportRows('sahay-'+liveDashboardView.tab+'-dues.csv',[["Party","Document","Due","Outstanding (INR)","Expected"],...list.map(row=>[row.party,row.id,dueLabel(row),(row.open/100).toFixed(2),expectedLabel(row)])]);

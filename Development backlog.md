@@ -25,3 +25,9 @@ Structured sales/purchases (Query 29): implemented explicit field/evidence updat
 
 
 Current unified Ask Sahay: removed mode controls; one panel handles conversation and delegates supported owner-requested entries to reviewed bookkeeping. Complete sources propose facts with evidence; missing details are clarified and explicit approval retained. Local browser/API coverage includes typed/file flows and real OCR/readers. Live Groq acceptance remains user-assisted. No new migration. Historical-file posting, chronological inventory recosting and verified tax/GST remain pending; remind the owner about GST after all development is complete.
+
+## Cash Flow Prediction (ML), WhatsApp Connect and Google Profile Manager
+
+Implemented without a Supabase migration or new environment variable. Dashboard → Cash Flow Prediction (ML) runs two quantile gradient-boosted models in the browser: payment timing for open invoices/bills and 13-week routine cash. Both are trained on labelled synthetic shop data (`tooling/ml/train_cashflow.py`, details in `ml/README.md`); the screen reports held-out synthetic accuracy and, after 5 settled credit documents, the business's own backtest. Predictions never post or change records.
+
+WhatsApp Connect uses free click-to-chat links: Sahay fills the reminder or review request and opens WhatsApp; the owner presses Send. Templates and the review-link option are saved in business preferences (owner only). Collections & Payments shows a WhatsApp reminder for each customer document. Google Profile Manager saves the owner's Business Profile and review links. Automated WhatsApp sending (Meta Cloud API) and Google review/insight sync (Business Profile API, requires Google approval) remain deferred.

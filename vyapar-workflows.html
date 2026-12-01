@@ -64,6 +64,21 @@
     .forecast-summary strong { display: block; font-size: 21px; margin-top: 4px; }
     .forecast-alert { background: #ffe8ed; color: #951535; }
     .forecast-chart { display: block; width: 100%; height: 222px; }
+    .ml-note { background: #eef4ff; border-left: 4px solid #176bc4; }
+    .ml-warning { background: #fff4e0; color: #7a4a00; }
+    .forecast-summary small { display: block; font-size: 12px; font-weight: 400; color: #5b6b82; margin-top: 4px; }
+    .segmented { display: inline-flex; gap: 0; }
+    .segmented button { border-radius: 0; }
+    .segmented button:first-child { border-radius: 4px 0 0 4px; }
+    .segmented button:last-child { border-radius: 0 4px 4px 0; }
+    .ml-accuracy ul { margin: 8px 0 8px 20px; }
+    .integration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .integration-grid label { display: block; margin-bottom: 8px; }
+    .integration-grid textarea, .integration-grid input[type=url] { display: block; width: 100%; box-sizing: border-box; min-height: 0; font: inherit; }
+    .integration-grid textarea { min-height: 120px; }
+    .integration-grid label.checkbox { display: flex; gap: 8px; align-items: center; }
+    .whatsapp-preview { white-space: pre-wrap; background: #e7f8e9; border-radius: 8px; padding: 12px; font: inherit; }
+    .whatsapp-link { border-color: #1c9b4a; color: #13763a; }
     .forecast-drawer { width: clamp(245px, 23vw, 335px); align-self: start; border-left: 1px solid #d5dce3; }
     .forecast-drawer label { display: grid; margin: 12px 0; }
     .forecast-drawer input { width: 100%; }
@@ -264,6 +279,7 @@
   <script src="dashboard-model.js" defer></script>
   <script src="saved-scenarios.js" defer></script>
   <script src="forecast-export.js" defer></script>
+  <script src="cashflow-ml-screen.js" defer></script>
   <script src="live-dashboards.js" defer></script>
   <script src="trade-documents.js" defer></script>
   <script src="multi-trade-documents.js" defer></script>
@@ -271,6 +287,7 @@
   <script src="business-reports.js" defer></script>
   <script src="live-reports.js" defer></script>
   <script src="access-management.js" defer></script>
+  <script src="integrations.js" defer></script>
   <script src="vyapar-workflows.js" defer></script>
 <style>.chat-log-heading{justify-content:flex-end}</style>
   <link rel="stylesheet" href="screen-polish.css">

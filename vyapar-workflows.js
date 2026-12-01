@@ -46,8 +46,8 @@ function renderNavigation(active) {
     <summary>${label}</summary>${screens.map(([id, name, badge]) => `<a href="#${id}" ${active === id ? 'aria-current="page"' : ""}>${name}${badge === true ? '<span class="utility-badge" aria-hidden="true">♛</span>' : ""}</a>`).join("")}</details>`;
   const link = (id, label) => `<a href="#${id}" ${active === id ? 'aria-current="page"' : ""}>${label}</a>`;
   navigation.innerHTML = link("home", "Home")
-    + group("Dashboard", [["scenario-analysis", "Scenario Analysis"], ["collections-payments", "Collections & Payments"], ["stock-reordering", "Stock & Reordering"], ["profitability", "Profitability"]])
-    + group("Parties", [["parties", "Party Details"], ["whatsapp", "WhatsApp Connect"]])
+    + group("Dashboard", [["scenario-analysis", "Scenario Analysis"], ["cashflow-ml", "Cash Flow Prediction (ML)"], ["collections-payments", "Collections & Payments"], ["stock-reordering", "Stock & Reordering"], ["profitability", "Profitability"]])
+    + group("Parties", [["parties", "Party Details"], ["whatsapp", "WhatsApp Connect"], ["google-profile", "Google Profile Manager"]])
     + link("items", "Items")
     + group("Sale", saleScreens) + group("Purchase & Expense", purchaseScreens)
     + group("Cash & Bank", [["banks", "Bank Accounts"], ["cash", "Cash In Hand"], ["cheques", "Cheques"], ["loans", "Loan Accounts"]])
@@ -205,6 +205,7 @@ function render() {
   workspace.classList.toggle('screen-polish', ['items','invoice','estimate','proforma','sale-order','challan','bill','expense','purchase-order','sale-return','purchase-return','cheques','backup'].includes(id) || id==='reports' && ['Expense%20Breakdown','Expense Breakdown'].includes(mode));
   setSahayChatContext(id);
   renderNavigation(id);
+  if (id === "whatsapp" || id === "google-profile") { renderIntegration(id); return; }
   if (liveWorkspace) { renderLiveWorkspace(id, mode, key); return; }
   if (dashboardPages.has(id)) dashboardPages.get(id)(mode, key);
   else if (adminRoutes.has(id)) renderAdministration(id, mode);
@@ -229,6 +230,7 @@ function renderLiveWorkspace(id, mode, key) {
   if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
   else if (['banks','cash','cheques','loans'].includes(id)) renderMoneyWorkspace(id, mode, key);
   else if (adminRoutes.has(id)) renderLiveAdministration(id);
+  else if (id === "cashflow-ml") renderCashflowML();
   else if (dashboardPages.has(id) || id === "scenario-analysis") renderLiveDashboard(id, mode, key);
   else if (id === "items" && ["stock","stock-view"].includes(mode)) renderStockWorkspace(mode,key);
   else if (id === "parties" || id === "items") show();
