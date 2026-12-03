@@ -69,7 +69,7 @@ function mlForecastPage(result, prepared, source, model, signedIn) {
   const pct = value => Math.round(value * 100) + "%";
   const ev = model.evaluation;
   const sourceButtons = signedIn
-    ? '<div class="segmented ml-source"><button data-ml-source="live"' + (source === "live" ? ' class="primary" aria-pressed="true"' : ' aria-pressed="false"') + '>This business</button>' +
+    ? '<div class="ml-source"><button data-ml-source="live"' + (source === "live" ? ' class="primary" aria-pressed="true"' : ' aria-pressed="false"') + '>This business</button>' +
       '<button data-ml-source="demo"' + (source === "demo" ? ' class="primary" aria-pressed="true"' : ' aria-pressed="false"') + '>Demo shop (synthetic)</button></div>' : "";
   const banner = source === "demo"
     ? '<div class="panel ml-note"><strong>Synthetic demo data.</strong> ' + escape(prepared.label) + '. Use it to see the model with 26 weeks of history; it is not your business.</div>'
@@ -102,7 +102,7 @@ function mlForecastPage(result, prepared, source, model, signedIn) {
     (signedIn ? buttonLink("scenario-analysis", "Compare with committed plan") : "") + '</div>' +
     dashboardCards([["Opening cash + bank", cash(result.opening)], ["Predicted collections in period", cash(result.expectedReceipts)],
       ["Predicted bill payments in period", cash(result.expectedPayments)],
-      ["Likely closing balance", cash(result.closing.balance) + (result.closing.low !== result.closing.high ? '<small>Range ' + cash(result.closing.low) + ' – ' + cash(result.closing.high) + '</small>' : '')]]) +
+      ["Likely closing balance", cash(result.closing.balance) + (result.closing.low !== result.closing.high ? '<small class="ml-range">Range ' + cash(result.closing.low) + ' – ' + cash(result.closing.high) + '</small>' : '')]]) +
     alert +
     '<div class="panel">' + mlForecastChart(result, source === "live" ? prepared.plan.base.days : null) +
     '<p>Solid navy · Most likely balance. Shaded · 10th–90th percentile range.' + (source === "live" ? " Dashed grey · Committed plan (due dates and owner assumptions only)." : "") + '</p></div>' +

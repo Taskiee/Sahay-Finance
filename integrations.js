@@ -81,8 +81,14 @@ async function sahaySaveIntegrations(changes) {
     const current = await liveAuth.client.rpc("sahay_preferences", { p_entity: liveWorkspace.id });
     if (current.error) throw current.error;
     const merged = { ...(current.data || {}), integrations: next };
+    // sahay_preferences renames the business when businessName is present; keep the current name so a stale stored value never wins.
+    if (Object.hasOwn(merged, "businessName")) merged.businessName = liveWorkspace.name;
     const { error } = await liveAuth.client.rpc("sahay_preferences", { p_entity: liveWorkspace.id, p_settings: merged });
-    if (error) throw new Error(/owner/i.test(error.message || "") ? "Only the business owner can change these settings." : error.message);
+    if (error) {
+      const message = error.message || "";
+      throw new Error(/role does not permit|owner/i.test(message) ? "Only the business owner can change these settings."
+        : /Invalid settings/i.test(message) ? "Settings are too large to save. Shorten the message templates and try again." : message || "Could not save. Try again.");
+    }
   }
   settings.integrations = next;
 }
@@ -99,8 +105,9 @@ async function sahayIntegrationDues() {
 }
 
 async function renderIntegration(route) {
-  const hash = location.hash, current = () => location.hash === hash;
-  const signedIn = typeof liveWorkspace !== "undefined" && Boolean(liveWorkspace);
+  const entity = typeof liveWorkspace !== "undefined" ? liveWorkspace : null;
+  const hash = location.hash, current = () => location.hash === hash && (typeof liveWorkspace === "undefined" ? null : liveWorkspace) === entity;
+  const signedIn = Boolean(entity);
   workspace.innerHTML = '<div class="panel" role="status">Loading…</div>';
   if (signedIn) {
     try {
@@ -115,14 +122,20 @@ async function renderIntegration(route) {
   }
   if (!current()) return;
   if (route === "google-profile") return renderGoogleProfile(signedIn);
-  return renderWhatsAppConnect(signedIn);
+  return renderWhatsAppConnect(signedIn, current);
+}
+
+function integrationCanEdit() {
+  return typeof liveWorkspace === "undefined" || !liveWorkspace || liveWorkspace.role === "Owner";
 }
 
 function integrationNotice(signedIn) {
-  return signedIn ? "" : '<div class="panel muted">Sample workspace: changes here last for this session.</div>';
+  if (!signedIn) return '<div class="panel muted">Sample workspace: changes here last for this session.</div>';
+  return integrationCanEdit() ? "" : '<div class="panel muted">Only the business owner can change these settings. You can still send reminders.</div>';
 }
 
 function bindIntegrationForm(form, read, onSaved) {
+  if (!integrationCanEdit()) form.querySelectorAll("input, textarea, button[type=submit]").forEach(control => { control.disabled = true; });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const status = form.querySelector("[role=status]"), button = form.querySelector("button[type=submit]");
@@ -135,11 +148,12 @@ function bindIntegrationForm(form, read, onSaved) {
   });
 }
 
-async function renderWhatsAppConnect(signedIn) {
+async function renderWhatsAppConnect(signedIn, current = () => true) {
   const integration = sahayIntegrationSettings();
   let dues;
   try { dues = await sahayIntegrationDues(); }
-  catch (error) { workspace.innerHTML = '<div class="panel"><p role="alert">Customer dues are unavailable. ' + escape(error.message || "") + '</p></div>'; return; }
+  catch (error) { if (!current()) return; workspace.innerHTML = '<div class="panel"><p role="alert">Customer dues are unavailable. ' + escape(error.message || "") + '</p></div>'; return; }
+  if (!current()) return;
   const hasReview = Boolean(integration.googleReviewUrl);
   const rows = dues.rows.map(row => {
     const party = dues.snapshot.parties?.find(p => p.id === row.party_id);
@@ -166,7 +180,7 @@ async function renderWhatsAppConnect(signedIn) {
     const reminder = String(data.get("whatsappTemplate") || "").trim(), review = String(data.get("reviewTemplate") || "").trim();
     if (!reminder || !review) return { error: "Both templates need some text." };
     return { whatsappTemplate: reminder, reviewTemplate: review, reviewInReminders: data.get("reviewInReminders") === "on" };
-  }, () => renderWhatsAppConnect(signedIn));
+  }, () => renderWhatsAppConnect(signedIn, current));
 }
 
 function renderGoogleProfile(signedIn) {

@@ -32,7 +32,8 @@ const executablePath = process.env.SAHAY_CHROME || 'C:/Program Files/Google/Chro
     await page.click('#google-settings button[type=submit]');
     await page.getByRole('button', { name: 'Copy review link' }).waitFor();
     const saved = await page.evaluate(() => prefCalls.at(-1));
-    assert.equal(saved.businessName, 'Shop', 'existing preferences are preserved');
+    assert.equal(saved.defaultAccount, 'cash', 'existing preferences are preserved');
+    assert.equal(saved.businessName, 'Sahay Sample Retail Shop', 'a stale stored business name is never written back');
     assert.equal(saved.integrations.googleReviewUrl, 'https://g.page/r/CabcXYZ/review');
 
     await page.evaluate(() => { location.hash = 'whatsapp'; });
@@ -54,6 +55,13 @@ const executablePath = process.env.SAHAY_CHROME || 'C:/Program Files/Google/Chro
     await page.evaluate(() => { location.hash = 'collections-payments'; });
     await page.locator('#live-dues a.whatsapp-link').first().waitFor();
     assert.equal(await page.locator('#live-dues a.whatsapp-link').count(), 2);
+    // Staff: can send reminders, cannot change owner settings.
+    await page.evaluate(() => { liveWorkspace.role = 'Staff'; location.hash = 'home'; location.hash = 'whatsapp'; });
+    await page.getByText('Only the business owner can change these settings').waitFor();
+    assert.equal(await page.locator('#whatsapp-settings button[type=submit]').isDisabled(), true);
+    assert.equal(await page.locator('tr', { hasText: 'Meera Stores' }).locator('a.whatsapp-link').count(), 1);
+    await page.evaluate(() => { location.hash = 'google-profile'; });
+    await page.locator('#google-settings input[name=googleReviewUrl]:disabled').waitFor();
     assert.deepEqual(errors, []);
     console.log('integrations UI tests passed');
   } finally { await browser.close(); }
