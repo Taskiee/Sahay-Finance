@@ -171,11 +171,12 @@ function renderAccess() {
       go("signin");
       return;
     default:
-      title = "Sign in";
-      body = '<p>Sign in to your Sahay Finance account.</p>' + form(emailField() + password("Password", "password", false)
-        + '<button type="button" id="password-toggle" aria-pressed="false">Show password</button>'
-        + link("forgot", "Forgot password?") + submit("Sign in") + '<button type="button" id="magic">Get a magic link</button>')
-        + `<p>New to Sahay Finance? ${link("signup", "Create an account")}</p>
+      title = "Welcome back";
+      body = '<p class="auth-intro">Sign in to access your business finances.</p>' + form(emailField() + '<div class="password-field">' + password("Password", "password", false)
+        + '<button type="button" id="password-toggle" class="password-eye" aria-pressed="false" aria-label="Show password" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.1 6.1C3.5 7.9 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.1-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>'
+        + '<div class="auth-row">' + link("forgot", "Forgot password?") + '</div>' + submit("Sign in") + '<div class="auth-or"><span>or</span></div>'
+        + '<button type="button" id="magic" class="magic-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.2 1.2"/><path d="M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.2-1.2"/></svg>Get a magic link</button>')
+        + `<p class="auth-switch">New to Sahay Finance? ${link("signup", "Create an account")}</p>
         <details><summary>Demo sign-in states</summary><label>Outcome<select id="outcome"><option value="new">Verified · no workspace</option>
         <option value="returning">Verified · one workspace</option><option value="multiple">Verified · multiple workspaces</option>
         <option value="unverified">Unverified email</option><option value="invalid">Invalid credentials</option>
@@ -214,7 +215,10 @@ function renderAccess() {
     const input = current.elements.password;
     const visible = input.type === "password";
     input.type = visible ? "text" : "password";
-    toggle.textContent = visible ? "Hide password" : "Show password";
+    const label = visible ? "Hide password" : "Show password";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    toggle.classList.toggle("is-visible", visible);
     toggle.setAttribute("aria-pressed", visible);
   });
   app.querySelector("#magic")?.addEventListener("click", () => { email = current.elements.email.value; go("magic"); });
