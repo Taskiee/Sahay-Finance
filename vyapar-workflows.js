@@ -227,7 +227,7 @@ const livePostingRoutes = {
 };
 function renderLiveWorkspace(id, mode, key) {
   const show = (options = {}) => renderBooks(workspace, id, liveWorkspace, { ...options, onSnapshot: snapshot => { liveBooks = snapshot; } });
-  if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "index.html#choose"; } });
+  if (id === "home") show({ home: renderHome, onSampleReady: () => { location.href = "signin.html#choose"; } });
   else if (['banks','cash','cheques','loans'].includes(id)) renderMoneyWorkspace(id, mode, key);
   else if (adminRoutes.has(id)) renderLiveAdministration(id);
   else if (id === "cashflow-ml") renderCashflowML();
@@ -258,11 +258,11 @@ async function startWorkspace() {
     try {
       liveAuth.client = await createSahayAuthClient();
       const { data: session } = await liveAuth.client.auth.getSession();
-      if (!session.session) { location.replace("index.html#signin"); return; }
+      if (!session.session) { location.replace("signin.html#signin"); return; }
       const { data, error } = await liveAuth.client.rpc("sahay_workspaces");
       if (error) throw error;
       liveWorkspace = data.find(entity => entity.id === entityId);
-      if (!liveWorkspace) { location.replace("index.html"); return; }
+      if (!liveWorkspace) { location.replace("signin.html"); return; }
       liveAuth.activeEntity = liveWorkspace;
       const preferences = await liveAuth.client.rpc("sahay_preferences", { p_entity: liveWorkspace.id });
       if (!preferences.error) Object.assign(settings, preferences.data, { businessName: liveWorkspace.name });
@@ -272,10 +272,10 @@ async function startWorkspace() {
       signout.addEventListener("click", async () => {
         const { error } = await liveAuth.client.auth.signOut({ scope: "local" });
         if (error) { notice.textContent = "Could not sign out. Try again."; return; }
-        location.replace("index.html#signin");
+        location.replace("signin.html#signin");
       });
       liveAuth.client.auth.onAuthStateChange(event => {
-        if (event === "SIGNED_OUT") location.replace("index.html#signin");
+        if (event === "SIGNED_OUT") location.replace("signin.html#signin");
       });
       notice.textContent = liveWorkspace.name === "Sahay Sample Retail Shop" ? "Fictional sample business · Posted records" : "Signed-in business · Posted records";
     } catch {

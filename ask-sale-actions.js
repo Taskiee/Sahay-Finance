@@ -13,7 +13,7 @@ async function loadSahayAIStatus(){
  return sahayAI.loading;
 }
 function sahayAIModeHTML(){
- if(!liveWorkspace)return '<div class="chat-mode"><p class="chat-connection">Sample preview — Groq is not being used.</p><a href="index.html#choose">Sign in and select your business</a></div>';
+ if(!liveWorkspace)return '<div class="chat-mode"><p class="chat-connection">Sample preview — Groq is not being used.</p><a href="signin.html#choose">Sign in and select your business</a></div>';
  return '';
 }
 function sahaySaleCard(turn,index){

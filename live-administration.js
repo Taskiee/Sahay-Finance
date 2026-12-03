@@ -55,7 +55,7 @@ async function renderLiveAdministration(route) {
       if(pendingRestore?.text!==text)pendingRestore={text,id:crypto.randomUUID()};
       const backup=JSON.parse(text);
       await rpc("sahay_restore_backup",{p_request:pendingRestore.id,p_backup:backup});
-      if(current())location.href="index.html#choose";
+      if(current())location.href="signin.html#choose";
     });
     return;
   }
