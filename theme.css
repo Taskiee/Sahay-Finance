@@ -176,8 +176,46 @@ tr:last-child td { border-bottom: 0; }
 #books { border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* ---- Small screens ------------------------------------------------------------------------- */
+.nav-toggle { display: none; }
 @media (max-width: 740px) {
-  aside { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 8px; }
+  /* App shell: a sticky top bar with a Menu button; the menu opens as a scrollable panel. */
+  .app > aside { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .app > aside > strong { flex: 1; padding: 0; font-size: 18px; }
+  .nav-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; font-weight: 600; }
+  .nav-toggle span, .nav-toggle span::before, .nav-toggle span::after { display: block; width: 16px; height: 2px; background: var(--ink); border-radius: 2px; position: relative; transition: transform .2s, background .2s; }
+  .nav-toggle span::before, .nav-toggle span::after { content: ""; position: absolute; left: 0; }
+  .nav-toggle span::before { top: -5px; } .nav-toggle span::after { top: 5px; }
+  .nav-open .nav-toggle span { background: transparent; }
+  .nav-open .nav-toggle span::before { transform: translateY(5px) rotate(45deg); }
+  .nav-open .nav-toggle span::after { transform: translateY(-5px) rotate(-45deg); }
+  .app > aside > nav { display: none; flex-basis: 100%; max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 10px; }
+  .app > aside.nav-open > nav { display: block; }
+  aside a, aside summary { min-height: 44px; display: flex; align-items: center; }
+  aside summary { justify-content: space-between; }
+
+  /* No zoom-on-focus on phones: form text at 16px. */
+  input, select, textarea, #sahay-chat textarea, .chat-mode select,
+  #workspace :is(input, select, textarea):not([type=checkbox]):not([type=radio]), .settings-shell :is(input, select, textarea) { font-size: 16px; }
+
+  /* Tables scroll sideways inside their panel instead of being cut off. */
+  .workspace table, #sahay-chat table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .workspace th, .workspace td { white-space: nowrap; }
+  #workspace td :is(input, select):not([type=checkbox]):not([type=radio]) { min-width: 96px; }
+  #workspace td:first-child :is(input, select):not([type=checkbox]):not([type=radio]) { min-width: 160px; }
+
+  /* Forms: full-width fields, stacked rows. */
+  .workspace .panel label:not(:has(input[type=checkbox])):not(:has(input[type=radio])) { display: grid; width: 100%; }
+  .workspace .panel label > input:not([type=checkbox]):not([type=radio]), .workspace .panel label > select, .workspace .panel label > textarea { width: 100%; max-width: 100%; }
+  .editor-meta > div { width: 100%; }
+  .field-grid, .screen-polish .field-grid, .screen-polish .return-summary, .screen-polish .backup-columns, .integration-grid { grid-template-columns: minmax(0, 1fr); }
+  .screen-polish [data-trade-line], .screen-polish [data-line] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .screen-polish [data-trade-line] > :first-child, .screen-polish [data-line] > :first-child { grid-column: 1 / -1; }
+  .screen-polish .document-notes, .screen-polish .return-source { max-width: 100%; }
+  .title { gap: 10px; }
+  .title .button, .title button { min-height: 42px; }
+  .forecast-chart { height: auto; }
+  .filters > button, .filters > .button { min-height: 42px; }
+  #business-header { gap: 8px; flex-wrap: wrap; }
   .workspace { padding: 14px 12px 24px; }
   header, #business-header { padding: 10px 14px; }
   .notice { padding: 8px 14px; }
