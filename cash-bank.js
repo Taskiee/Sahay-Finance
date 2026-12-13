@@ -37,21 +37,26 @@ async function renderMoneyWorkspace(route,mode,key){
     content+='<div class="panel">'+dashboardTable(['Account','Balance','Statement'],visible.map(a=>[esc(a.name),cash(a.balance),buttonLink(route+'/view/'+a.id,'View statement')]))+'</div>';
     if(route==='banks')content+=form('account','Add bank account',input('Account name','name','text','required maxlength="100"')+amount('Opening balance','opening'),'Add bank account');
     content+=form('opening','Record opening funds',accountSelect()+amount('Amount','amount'),'Record opening funds')+form('transfer','Transfer between accounts',accountSelect()+'<label>To account<select name="to_account_id">'+accounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join('')+'</select></label>'+amount('Amount','amount'),'Transfer funds');
-    const selected=byAccount(key)||visible[0];
+    const selected=mode==='view'?visible.find(a=>a.id===key):null;
     if(selected){
       const movements=snapshot.money_entries.filter(m=>m.account_id===selected.id).sort((a,b)=>byPosting(a.posting_id).created_at.localeCompare(byPosting(b.posting_id).created_at)||a.posting_id.localeCompare(b.posting_id));
-      content+='<div class="panel"><h2>'+esc(selected.name)+' statement</h2><div class="filters">'+input('From','from','date','id="money-from"')+input('Through','through','date','id="money-through"')+'<button id="export-money">Export CSV</button></div><div id="account-statement"></div>';
+      content+='<dialog id="statement-dialog" class="statement-dialog" aria-labelledby="statement-title"><div class="statement-head"><div><h2 id="statement-title">'+esc(selected.name)+' statement</h2><p>Balance '+cash(selected.balance)+'</p></div><a class="button" href="#'+route+'" aria-label="Close statement">Close</a></div><p class="statement-status" role="status"></p><div class="panel" id="statement-panel"><div class="filters">'+input('From','from','date','id="money-from"')+input('Through','through','date','id="money-through"')+'<button id="export-money">Export CSV</button></div><div id="account-statement"></div>';
       if(selected.kind==='bank')content+=input('Clearing date','clearing_date','date','id="money-clearing-date"')+'<p>Mark entries cleared after matching the bank statement. Unmark them before correcting a reconciled posting.</p><div id="reconciliation-summary"></div>';
       content+='</div>';
       if(selected.kind==='bank')content+=form('statement','Record bank statement','<input type="hidden" name="account_id" value="'+selected.id+'">'+input('Statement date','date','date')+input('Closing balance (INR)','closing','number','required step="0.01"'),'Save statement balance');
+      content+='</dialog>';
       workspace.innerHTML=content;
+      const dialog=workspace.querySelector('#statement-dialog'),closeStatement=()=>{if(current())location.hash=route;};
+      dialog.addEventListener('cancel',event=>{event.preventDefault();closeStatement();});
+      dialog.addEventListener('click',event=>{if(event.target===dialog)closeStatement();});
+      try{dialog.showModal();}catch{dialog.setAttribute('open','');}
       if(moneyStatementRequest?.entity===entity.id&&moneyStatementRequest.account===selected.id){workspace.querySelector('#money-from').value=moneyStatementRequest.from;workspace.querySelector('#money-through').value=moneyStatementRequest.to;moneyStatementRequest=null;}
       const draw=()=>{
         const from=workspace.querySelector('#money-from').value,to=workspace.querySelector('#money-through').value||'9999-12-31';
         if(from&&from>to){workspace.querySelector('#account-statement').textContent='The start date must be before the end date.';return;}
         let balance=movements.filter(m=>from&&businessDate(new Date(byPosting(m.posting_id).created_at))<from).reduce((sum,m)=>sum+m.amount,0);
         const opening=balance,rows=movements.filter(m=>{const d=businessDate(new Date(byPosting(m.posting_id).created_at));return (!from||d>=from)&&d<=to;}).map(m=>{balance+=m.amount;return {m,balance,p:byPosting(m.posting_id)};});
-        workspace.querySelector('#account-statement').innerHTML='<p>Opening · '+cash(opening)+' · Closing · '+cash(balance)+'</p>'+dashboardTable(['Date','Reference','Activity','Movement','Balance','Cleared','Action'],rows.map(({m,p,balance})=>[forecastDate(businessDate(new Date(p.created_at))),esc(p.id.slice(0,8)),esc(postingKinds[p.kind]||p.kind),cash(m.amount),cash(balance),m.cleared_on?forecastDate(m.cleared_on):'Uncleared',(selected.kind==='bank'?actionButton(m.cleared_on?'unreconcile':'reconcile',p.id,m.cleared_on?'Unmark':'Mark cleared'):'')+' '+(!p.voided&&p.kind!=='reversal'?actionButton('reverse',p.id,'Correct'):'')]));
+        workspace.querySelector('#account-statement').innerHTML='<p>Opening · '+cash(opening)+' · Closing · '+cash(balance)+'</p>'+(rows.length?'':'<p class="muted">No entries '+(from||to!=='9999-12-31'?'in these dates':'in this account yet')+'. Sales, payments, expenses and transfers that use this account appear here.</p>')+dashboardTable(['Date','Reference','Activity','Movement','Balance','Cleared','Action'],rows.map(({m,p,balance})=>[forecastDate(businessDate(new Date(p.created_at))),esc(p.id.slice(0,8)),esc(postingKinds[p.kind]||p.kind),cash(m.amount),cash(balance),m.cleared_on?forecastDate(m.cleared_on):'Uncleared',(selected.kind==='bank'?actionButton(m.cleared_on?'unreconcile':'reconcile',p.id,m.cleared_on?'Unmark':'Mark cleared'):'')+' '+(!p.voided&&p.kind!=='reversal'?actionButton('reverse',p.id,'Correct'):'')]));
         workspace.querySelector('#export-money').onclick=()=>exportRows('sahay-account-statement.csv',[['Account',selected.name],['Date','Reference','Activity','Movement (INR)','Balance (INR)'],...rows.map(({m,p,balance})=>[businessDate(new Date(p.created_at)),p.id,postingKinds[p.kind]||p.kind,m.amount/100,balance/100])]);
         const summary=workspace.querySelector('#reconciliation-summary');if(summary){const statement=snapshot.money_statements.filter(s=>s.account_id===selected.id&&s.statement_date<=to).sort((a,b)=>b.statement_date.localeCompare(a.statement_date))[0];
           const cleared=statement?movements.filter(m=>m.cleared_on&&m.cleared_on<=statement.statement_date&&businessDate(new Date(byPosting(m.posting_id).created_at))<=statement.statement_date).reduce((sum,m)=>sum+m.amount,0):0;
@@ -80,7 +85,7 @@ async function renderMoneyWorkspace(route,mode,key){
       const fill=()=>{const s=snapshot.loan_schedule.find(s=>s.id===repayment.elements.schedule_id.value);if(s){const r=loanScheduleRemaining(snapshot,s);repayment.elements.principal.value=r.principal/100;repayment.elements.interest.value=r.interest/100;}};repayment.elements.schedule_id.onchange=fill;
       const chosen=snapshot.loan_schedule.find(s=>s.id===key&&!s.cancelled);if(mode==='pay'&&chosen){repayment.elements.loan_id.value=chosen.loan_id;filter();repayment.elements.schedule_id.value=chosen.id;fill();}}
   }
-  function status(message){workspace.querySelector('#money-status').textContent=message;}
+  function status(message){(workspace.querySelector('#statement-dialog[open] .statement-status')||workspace.querySelector('#money-status')).textContent=message;}
   async function run(action,data,request){const {data:result,error}=await liveAuth.client.rpc('sahay_money',{p_entity:entity.id,p_request:request||crypto.randomUUID(),p_action:action,p_data:data});if(error)throw error;return result;}
   function wireActions(accountId){for(const button of workspace.querySelectorAll('[data-money-action]')){if(button.dataset.wired)return;button.dataset.wired='true';button.onclick=async()=>{if(button.disabled)return;button.disabled=true;
     try{const action=button.dataset.moneyAction,id=button.dataset.id;if(action==='reverse'){

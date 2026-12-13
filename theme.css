@@ -216,3 +216,15 @@ tr:last-child td { border-bottom: 0; }
   th, td { padding: 9px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Account statement window (Cash & Bank) */
+.statement-dialog{width:min(1100px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 48px);padding:0;border:0;border-radius:14px;background:var(--ground);color:var(--ink);box-shadow:0 24px 64px rgba(31,29,27,.28);overflow:auto}
+.statement-dialog::backdrop{background:rgba(31,29,27,.45)}
+.statement-dialog .statement-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+.statement-dialog .statement-head h2{margin:0;font-size:20px;line-height:1.2}
+.statement-dialog .statement-head p{margin:2px 0 0;color:var(--ink-2);font-size:14px}
+.statement-dialog .statement-status:empty{display:none}
+.statement-dialog .statement-status{margin:12px 16px 0;color:var(--red)}
+.statement-dialog > .panel{margin:14px 16px}
+html:has(.statement-dialog[open]){overflow:hidden}
+@media (max-width:740px){.statement-dialog{width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}.statement-dialog .statement-head{padding:12px 14px}.statement-dialog > .panel{margin:10px 8px}}
