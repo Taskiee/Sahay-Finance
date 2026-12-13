@@ -153,3 +153,11 @@ function sahaySourceMasterCard(turn,index){
  const disabled=turn.masterHandled||turn.sourceReplaced||sahayChat.pending||liveWorkspace?.role==='Accountant';
  return '<section class="chat-sale-card"><h3>Missing '+escape(label.toLowerCase())+'</h3><p>'+escape(p.name)+'</p><p>The document is retained. Creating this master needs its own review and approval; it does not post the purchase or sale.</p><p role="status">'+escape(turn.masterError||(p.awaiting_unit?'Please supply the item unit in the message box.':'Choose how to continue.'))+'</p>'+(p.awaiting_unit?'':'<button type="button" class="primary" data-source-master="'+index+'" '+(disabled?'disabled ':'')+'>Prepare '+label+'</button> <button type="button" data-source-master="'+index+'" data-source-master-choice="existing" '+(disabled?'disabled ':'')+'>Choose existing '+label.toLowerCase()+'</button>')+'</section>';
 }
+
+/* While Sahay asks a question about a file (before the review card), show what it read from the file. */
+function sahayFileReadHTML(turn){
+ const source=turn.sourceContext;
+ if(!turn.answer?.attachment_pending||turn.answer.extraction_review||!source?.sections?.length)return '';
+ const text=source.sections.map(s=>(s.reference?s.reference+'\n':'')+s.text).join('\n\n').slice(0,20000);
+ return '<details class="chat-extraction-diagnostics chat-file-read"><summary>What Sahay read from '+escape(source.name||'this file')+'</summary><p>Text read from the file in your browser'+(source.ocr?' (including recognised scanned text)':'')+'. Nothing has been posted. Check amounts against the original document.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#f3f5f8;padding:10px">'+escape(text)+'</pre></details>';
+}

@@ -172,6 +172,7 @@ function renderSahayChat() {
       `<article class="chat-turn"><div class="chat-question"><span class="chat-speaker">You</span><p class="chat-message">${escape(turn.question || "Attachments")}</p>${turn.files.map(name => `<span class="chat-source-file">${escape(name)}</span>`).join("")}</div>
       <div class="chat-reply"><span class="chat-speaker">Sahay</span><p class="chat-message">${escape(turn.answer.text)}</p>
       ${sahaySaleCard(turn,index)}
+      ${typeof sahayFileReadHTML==='function'?sahayFileReadHTML(turn):''}
       ${sahayFinanceActions(turn.answer)}
       ${turn.answer.followups?.length?'<div class="chat-suggestions"><div>'+turn.answer.followups.map(q=>'<button type="button" data-sahay-question="'+escape(q)+'">'+escape(q)+'</button>').join('')+'</div></div>':''}
       ${turn.answer.table?dashboardTable(turn.answer.table.columns.map(escape),turn.answer.table.rows.map(row=>row.map(cell=>escape(String(cell))))):""}
@@ -401,7 +402,7 @@ async function sendSahayQuestion() {
       const diagnostics=answer.extraction_review.diagnostics||reviewed.answer.extraction_review.diagnostics;
       reviewed.answer={...reviewed.answer,...answer,extraction_review:{...answer.extraction_review,diagnostics}};reviewed.reviewProceeded=false;reviewed.reviewFieldErrors={};
       if(sahayChat.attachmentContext)reviewed.sourceContext=structuredClone(sahayChat.attachmentContext);
-    }else sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled,...(answer.extraction_review&&sahayChat.attachmentContext?{sourceContext:structuredClone(sahayChat.attachmentContext)}:{}) });
+    }else sahayChat.turns.push({ mode:sahayChat.mode, question, files: files.map(file => file.name), answer, cancelled:!!answer.cancelled,...((answer.extraction_review||answer.attachment_pending)&&sahayChat.attachmentContext?{sourceContext:structuredClone(sahayChat.attachmentContext)}:{}) });
     returnedAnswer=answer;
     sahayChat.draft = "";
     sahayChat.files = [];

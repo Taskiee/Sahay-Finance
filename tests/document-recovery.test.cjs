@@ -44,6 +44,9 @@ test('tool-generation recovery retries once, shares a budget, and never logs sou
 test('rate limits, auth failures, unrelated bad requests and exhausted deadlines do not retry',async()=>{
  for(const status of [429,401,403,413,500,400]){let calls=0;await groqFetch(async()=>{calls++;return new Response(JSON.stringify({error:{code:'other'}}),{status});},'test',{body:'{}'});assert.equal(calls,1);}
  let calls=0;await groqFetch(async()=>{calls++;return failed();},'test',{body:'{}'},{deadline:Date.now()+100});assert.equal(calls,1);
+ {let calls=0;const r=await groqFetch(async()=>{calls++;return calls===1?new Response(JSON.stringify({error:{code:'rate_limit_exceeded'}}),{status:429,headers:{'retry-after':'0'}}):new Response('{}',{status:200});},'test',{body:'{}'});assert.equal(calls,2);assert.equal(r.status,200);}
+ {let calls=0;const r=await groqFetch(async()=>{calls++;return new Response('{}',{status:429,headers:{'retry-after':'30'}});},'test',{body:'{}'});assert.equal(calls,1);assert.equal(r.status,429);}
+ {let calls=0;const r=await groqFetch(async()=>{calls++;return new Response('{}',{status:429,headers:{'retry-after':'1'}});},'test',{body:'{}'},{deadline:Date.now()+3000});assert.equal(calls,1);assert.equal(r.status,429);}
 });
 function conversationHarness(sequence){
  const f=fixture(day),calls=[];let models=0;

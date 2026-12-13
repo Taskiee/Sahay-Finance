@@ -36,7 +36,18 @@ async function groqFetch(fetchImpl,url,options,{deadline=Date.now()+45000,recove
   if(issues.length)responseDiagnostics.set(response,issues);
   return response;
  }
- let response=await inspect(await fetchImpl(url,options));
+ let first=await fetchImpl(url,options);
+ // Groq's per-minute token limit usually clears within seconds. Wait once and retry
+ // when Groq says how long, and the request still has time left; otherwise report it.
+ if(first.status===429){
+  const raw=first.headers?.get('retry-after'),wait=raw&&/^\d{1,3}(?:\.\d+)?$/.test(raw)?Number(raw):NaN;
+  if(wait<=20&&deadline-Date.now()>wait*1000+8000&&!options.signal?.aborted){
+   console.error(JSON.stringify({service:'groq',stage,status:429,recovery:'wait_and_retry',wait_seconds:wait}));
+   await new Promise(resolve=>setTimeout(resolve,Math.ceil(wait*1000)+300));
+   first=await fetchImpl(url,{...options,signal:AbortSignal.timeout(Math.max(1000,Math.min(20000,deadline-Date.now())))});
+  }
+ }
+ let response=await inspect(first);
  if(response.status!==400)return response;
  let data;try{data=await response.clone().json();}catch{return response;}
  if(data?.error?.code!=='tool_use_failed'||recovery.remaining<1||deadline-Date.now()<2500||options.signal?.aborted)return response;
