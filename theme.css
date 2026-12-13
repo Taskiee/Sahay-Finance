@@ -242,7 +242,7 @@ html:has(.statement-dialog[open]){overflow:hidden}
 .parties-screen .party-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:12px;align-items:start}
 .parties-screen .party-layout > .panel{margin:0}
 .parties-screen .party-list{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 140px);padding:14px}
-.parties-screen .party-search input{width:100%;height:42px;padding:0 12px 0 36px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface) no-repeat 11px 50%/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a857f' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");font:inherit}
+.parties-screen .party-search input,#workspace.screen-polish .parties-screen .party-search input{width:100%;height:42px;padding:0 12px 0 36px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface) no-repeat 11px 50%/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a857f' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");font:inherit}
 .parties-screen .party-filters{display:flex;flex-wrap:wrap;gap:6px}
 .parties-screen .party-filters button{min-height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;cursor:pointer}
 .parties-screen .party-filters button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -298,4 +298,32 @@ html:has(.party-dialog[open]){overflow:hidden}
  .party-dialog{width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
  .party-dialog .field-grid{grid-template-columns:minmax(0,1fr)}
  .parties-screen .party-detail{padding:16px}
+}
+
+/* Items: stock list beside item page (shares the Parties layout) */
+.items-screen .item-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.items-screen .item-summary strong{font-size:22px}
+.items-screen .warn{color:#a36200}
+.items-screen .item-stock{display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.items-screen .stock-dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--green)}
+.items-screen .stock-dot.low{background:var(--marigold)}
+.items-screen .stock-dot.out{background:var(--red)}
+.items-screen .item-tools{margin:2px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-3)}
+.items-screen .stock-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;padding:12px 16px;border-radius:var(--radius);background:var(--amber-tint);border:1px solid #f0d7a8}
+.items-screen .stock-banner.out{background:var(--red-tint);border-color:#f1c6cc}
+.items-screen .stock-banner p{margin:0;color:#6b4a10}
+.items-screen .stock-banner.out p{color:var(--red-hover)}
+.items-screen .stock-banner .button{white-space:nowrap;flex:none}
+.items-screen .item-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 16px}
+.items-screen .item-kpis > div{padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2)}
+.items-screen .item-kpis span{display:block;color:var(--ink-2);font-size:13px}
+.items-screen .item-kpis strong{display:block;font-size:20px;line-height:1.25;font-variant-numeric:tabular-nums}
+.items-screen .item-kpis small{display:block;margin-top:2px;color:var(--ink-3);font-size:12px}
+.items-screen .qty-out{color:var(--red)}
+.items-screen .qty-in{color:var(--green)}
+@media (max-width:900px){.items-screen.has-selection .item-summary{display:none}}
+@media (max-width:740px){
+ .items-screen .item-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .items-screen .item-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .items-screen .stock-banner{flex-direction:column;align-items:flex-start}
 }

@@ -234,7 +234,7 @@ function renderLiveWorkspace(id, mode, key) {
   else if (dashboardPages.has(id) || id === "scenario-analysis") renderLiveDashboard(id, mode, key);
   else if (id === "items" && ["stock","stock-view"].includes(mode)) renderStockWorkspace(mode,key);
   else if (id === "parties") renderPartiesWorkspace(mode, key);
-  else if (id === "items") show();
+  else if (id === "items") renderItemsWorkspace(mode, key);
   else if (id === "reports") {
     let name = "All Transactions";
     try { if (mode) name = decodeURIComponent(mode); } catch {}
